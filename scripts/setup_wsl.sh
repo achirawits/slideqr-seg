@@ -16,9 +16,9 @@ case "$(pwd)" in /mnt/*) echo "run this from the Linux file system (e.g. ~/slide
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -q --upgrade pip
-python -m pip install -q -r requirements.txt
-python -m pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cu128
-python -m pip install -q -r requirements-train.txt
+# Exact versions that reproduced docs/results_synthetic.md (includes torch cu128).
+# The loose requirements*.txt files are only the top-level list for deliberate upgrades.
+python -m pip install -q -r requirements-lock.txt
 
 python - <<'EOF'
 import torch

@@ -77,6 +77,10 @@ must then be released under AGPL, or an Ultralytics licence bought.
 | segno / pylibdmtx / zxing-cpp | 1.6.6 / 0.1.10 / 3.1.1 |
 | system | libdmtx0t64 0.7.7, fonts-dejavu |
 
+All of these are pinned in `requirements-lock.txt`, which `scripts/setup_wsl.sh`
+installs; a rerun on 2026-11-27 with this lock reproduced the synthetic data exactly
+(see `docs/results_rerun_2026-11-27.md`).
+
 Each training run also saves the versions it actually used in
 `runs/train/<model>/train_summary.json`.
 
