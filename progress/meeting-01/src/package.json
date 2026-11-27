@@ -1,0 +1,6 @@
+{
+  "name": "slideqr-progress-01",
+  "private": true,
+  "description": "Builds the meeting-1 progress deck (G##_SlideQR_Progress.pptx)",
+  "dependencies": { "pptxgenjs": "4.0.1" }
+}
