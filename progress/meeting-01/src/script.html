@@ -4,22 +4,37 @@
 <meta charset="utf-8">
 <title>บทพูด SlideQR Progress ครั้งที่ 1</title>
 <style>
+  /* fonts bundled in fonts/ (OFL) so the PDF looks the same on any machine */
+  @font-face { font-family:"IBM Plex Sans Thai"; font-weight:400; src:url("fonts/IBMPlexSansThai-Regular.ttf"); }
+  @font-face { font-family:"IBM Plex Sans Thai"; font-weight:700; src:url("fonts/IBMPlexSansThai-Bold.ttf"); }
+  @font-face { font-family:"Noto Serif Thai"; font-weight:400; src:url("fonts/NotoSerifThai-Regular.ttf"); }
+  @font-face { font-family:"Noto Serif Thai"; font-weight:700; src:url("fonts/NotoSerifThai-Bold.ttf"); }
   @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
   :root { --ink:#1D1D1B; --accent:#A8361F; --muted:#5F5E5A; --rule:#D8D6D0; --paper:#FBFAF7; --a:#A8361F; --b:#3F5F7F; }
   * { box-sizing: border-box; }
-  body { margin:0; color:var(--ink); font-family:"IBM Plex Sans Thai", sans-serif; font-size:11.5pt; line-height:1.75; }
+  body { margin:0; color:var(--ink); font-family:"IBM Plex Sans Thai", sans-serif; font-size:12pt; line-height:1.8; }
   /* Noto Serif Thai has no Latin glyphs: Latin from Noto Serif, Thai falls through */
   h1, h2, h3 { font-family:"Noto Serif", "Noto Serif Thai", serif; margin:0; }
   h1 { font-size:24pt; line-height:1.3; }
+  h3 { font-size:13pt; margin:6mm 0 2mm; }
   .kicker { color:var(--accent); font-weight:700; font-size:10.5pt; }
-  .sub { color:var(--muted); margin-top:2mm; }
-  .plan { display:grid; grid-template-columns:1fr 1fr; gap:6mm; margin:7mm 0 4mm; }
+  .sub { color:var(--muted); margin-top:2mm; font-size:11pt; }
+
+  .story { margin:6mm 0 0; padding:4mm 5mm; background:#F3EFE8; border-left:4px solid var(--accent); }
+  .story .lbl { font-size:10pt; font-weight:700; color:var(--accent); }
+  .story .txt { font-family:"Noto Serif", "Noto Serif Thai", serif; font-weight:700; font-size:14pt; line-height:1.6; }
+
+  .plan { display:grid; grid-template-columns:1fr 1fr; gap:6mm; margin:6mm 0 2mm; }
   .who { border-top:2px solid; padding-top:2.5mm; }
   .who.a { border-color:var(--a); } .who.b { border-color:var(--b); }
   .who .name { font-weight:700; font-size:12.5pt; }
   .who.a .name { color:var(--a); } .who.b .name { color:var(--b); }
-  .who .meta { color:var(--muted); font-size:10pt; }
-  .tips { font-size:10pt; color:var(--muted); border-left:3px solid var(--rule); padding:1mm 0 1mm 4mm; margin-top:4mm; }
+  .who .meta { color:var(--muted); font-size:10pt; line-height:1.6; }
+
+  .gloss { display:grid; grid-template-columns:30mm 1fr; border-top:1px solid var(--rule); font-size:10.5pt; line-height:1.6; }
+  .gloss > div { padding:1.6mm 0; border-bottom:1px solid var(--rule); }
+  .gloss .t { font-weight:700; }
+  .tips { font-size:10pt; color:var(--muted); margin-top:4mm; line-height:1.6; }
   .tips b { color:var(--ink); }
 
   .slide { break-inside:avoid; border-top:1px solid var(--rule); padding:5mm 0 2mm; }
@@ -29,12 +44,13 @@
   .tag { font-size:9.5pt; font-weight:700; padding:0.6mm 2.6mm; border-radius:2mm; color:#fff; white-space:nowrap; }
   .tag.a { background:var(--a); } .tag.b { background:var(--b); }
   .time { font-size:9.5pt; color:var(--muted); white-space:nowrap; }
-  .key { margin:1.5mm 0 2mm 12mm; font-size:10pt; color:var(--muted); }
+  .key { margin:1.5mm 0 2.5mm 12mm; font-size:10.5pt; }
+  .key span { color:var(--muted); }
   .key b { color:var(--accent); }
   .say { margin-left:12mm; }
-  .say p { margin:0 0 2.2mm; }
+  .say p { margin:0 0 2.4mm; }
   .cue { display:inline-block; font-size:9.5pt; color:var(--muted); background:#EFEDE8; border-radius:1.5mm; padding:0 2mm; margin:0 0.5mm; }
-  .handover { margin:2mm 0 0 12mm; font-size:10pt; font-weight:700; color:var(--b); }
+  .handover { margin:2mm 0 0 12mm; font-size:10.5pt; font-weight:700; color:var(--b); }
   strong { color:var(--accent); font-weight:700; }
 
   .page-break { break-before:page; }
@@ -50,100 +66,117 @@
 
 <div class="kicker">SlideQR · Progress ครั้งที่ 1 · G##</div>
 <h1>บทพูดนำเสนอ 5 นาที</h1>
-<div class="sub">นำเสนอ 7 หน้าหลัก ประมาณ 4 นาที 50 วินาที แล้วคุยกับอาจารย์ 15 นาที · Appendix ใช้ตอนถูกถาม</div>
+<div class="sub">พูด 7 หน้า ประมาณ 5 นาที แล้วคุยกับอาจารย์ 15 นาที · หน้า Appendix เปิดเฉพาะตอนอาจารย์ถาม</div>
+
+<div class="story">
+  <div class="lbl">เรื่องทั้งหมดในประโยคเดียว (จำอันนี้ก่อน)</div>
+  <div class="txt">โมเดลเดิมหารหัสเจอแล้ว แต่หามุมไม่แม่น เลยอ่านไม่ออก<br>เราจะสร้างโมเดลใหม่ที่หามุมเก่งขึ้น</div>
+</div>
 
 <div class="plan">
   <div class="who a">
     <div class="name">คนที่ 1 · อชิรวิทย์</div>
-    <div class="meta">หน้า 1–4 · ประมาณ 2 นาที 35 วินาที<br>เปิดเรื่อง, Update, ปัญหาและ Gap, ข้อมูลและตัวชี้วัด</div>
+    <div class="meta">หน้า 1–4 · ประมาณ 2 นาทีครึ่ง<br>เปิดเรื่อง, ทำอะไรไปแล้ว, ปัญหา, ข้อมูล</div>
   </div>
   <div class="who b">
     <div class="name">คนที่ 2 · ธีรปรัชญ์</div>
-    <div class="meta">หน้า 5–7 · ประมาณ 2 นาที 15 วินาที<br>ผล RM, สมมติฐาน, Next steps และถามอาจารย์</div>
+    <div class="meta">หน้า 5–7 · ประมาณ 2 นาที<br>ผลที่เจอ, ไอเดียโมเดลใหม่, สรุปและถามอาจารย์</div>
   </div>
 </div>
+
+<h3>คำที่ต้องรู้ก่อนพูด</h3>
+<div class="gloss">
+  <div class="t">รหัส DataMatrix</div><div>สี่เหลี่ยมลายจุดบนฉลากสไลด์ คล้าย QR code แต่เล็กมาก</div>
+  <div class="t">mask</div><div>พื้นที่ที่โมเดลระบายสีว่า "ตรงนี้คือรหัส"</div>
+  <div class="t">หา 4 มุม / ดัดภาพ</div><div>หามุมทั้ง 4 ของรหัส แล้วดึงภาพให้เป็นสี่เหลี่ยมตรง ก่อนส่งให้โปรแกรมอ่าน</div>
+  <div class="t">oracle (มุมจริง)</div><div>ใช้มุมที่ถูกต้อง 100% ซึ่งเรารู้เพราะสร้างภาพเอง เอาไว้ดูว่า "ดีที่สุดได้แค่ไหน"</div>
+  <div class="t">อ่านได้ (read rate)</div><div>อ่านรหัสออกถูกกี่เปอร์เซ็นต์</div>
+  <div class="t">rig / handheld</div><div>ถ่ายจากแท่น (ภาพตรง) / ถือกล้องถ่ายเอง (ภาพเอียง)</div>
+  <div class="t">baseline</div><div>โมเดลเดิมที่มีคนทำไว้แล้ว เอาไว้เทียบกับโมเดลใหม่ของเรา</div>
+  <div class="t">AP</div><div>คะแนนว่าระบาย mask ได้แม่นแค่ไหน ตอนนี้ทุกโมเดลได้เกือบเต็ม เลยใช้เทียบไม่ได้</div>
+</div>
 <div class="tips">
-  <b>สลับคนได้</b> ถ้าอยากแบ่งต่าง ข้อความเขียนให้ใครพูดก็ได้ ·
-  <b>ไม่ต้องท่องคำต่อคำ</b> จำแค่ "ประโยคหลัก" ของแต่ละหน้า (บรรทัดเทา) แล้วพูดด้วยคำของตัวเอง ·
-  <b>ซ้อมจับเวลา</b> อย่างน้อย 2 รอบ ถ้าเกิน 5 นาที ตัดที่หน้า 3 และ 6 ก่อน
+  <b>ไม่ต้องท่องทุกคำ</b> จำแค่ "ประโยคหลัก" ของแต่ละหน้า แล้วเล่าด้วยคำของตัวเอง ·
+  <b>สลับคนได้</b> · <b>ซ้อมจับเวลา 2 รอบ</b> ถ้าเกิน 5 นาที ตัดย่อหน้าที่ 2 ของหน้า 3 และหน้า 6 ก่อน
 </div>
 
 <!-- 1 -->
 <div class="slide">
   <div class="head"><div class="no">1</div><h2>ปก</h2><span class="tag a">อชิรวิทย์</span><span class="time">15 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>โครงงาน SlideQR สาย Application ตัวเลขทั้งหมดมาจากภาพสังเคราะห์</b></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>เราทำระบบอ่านรหัสบนฉลากสไลด์จากภาพเดียว</b></div>
   <div class="say">
     <p>สวัสดีครับอาจารย์ กลุ่ม G## ครับ ผมอชิรวิทย์ กับธีรปรัชญ์ครับ</p>
-    <p>โครงงานของเราคือการอ่านรหัส DataMatrix เล็ก ๆ หลายรหัสบนฉลากสไลด์พยาธิวิทยาจากภาพเดียว เราเลือกสาย <strong>Application</strong> ครับ ตัวเลขทุกตัววันนี้มาจากภาพสังเคราะห์นะครับ</p>
+    <p>เราทำระบบที่ถ่ายรูปสไลด์ทีเดียว แล้วอ่านรหัสบนฉลากได้ครบทุกแผ่นครับ เราเลือกสาย <strong>Application</strong> ครับ</p>
   </div>
 </div>
 
 <!-- 2 -->
 <div class="slide">
-  <div class="head"><div class="no">2</div><h2>Update since last meeting</h2><span class="tag a">อชิรวิทย์</span><span class="time">50 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>rerun แล้วได้ข้อสรุปเดิม และมี 3 เรื่องที่อยากให้อาจารย์ช่วยตัดสินใจ</b></div>
+  <div class="head"><div class="no">2</div><h2>ทำอะไรไปแล้วบ้าง</h2><span class="tag a">อชิรวิทย์</span><span class="time">45 วินาที</span></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>เรารันผลเดิมซ้ำแล้ว ได้ผลเหมือนเดิม</b></div>
   <div class="say">
-    <p>ตั้งแต่จบวิชา RM เรา <strong>รันผลเดิมซ้ำ</strong> บนเครื่องปัจจุบันครับ ทั้ง YOLO11n และ Mask R-CNN ได้ข้อสรุปเดิม ค่า AP ต่างจากรอบก่อนไม่เกิน 0.02</p>
-    <p>ระหว่างรันเราเจอว่าไฟล์ requirements ไม่ได้ล็อกเวอร์ชัน pip เลยดึงไลบรารีรุ่นใหม่กว่าที่เคยใช้มา 5 ตัว เราจึงล็อกเวอร์ชันตามที่บันทึกไว้แล้วค่อยรัน และเพิ่มไฟล์ล็อกลงรีโปแล้วครับ</p>
-    <p><span class="cue">ชี้คอลัมน์กลาง</span> ที่ยังติดอยู่คือยังไม่มีภาพจริง เพราะฉลากมีเลขผู้ป่วย และค่า AP50 ตันที่ 1.00 ทุกโมเดล ใช้แยกโมเดลไม่ได้</p>
-    <p><span class="cue">ชี้คอลัมน์ขวา</span> และมี 3 เรื่องที่อยากให้อาจารย์ช่วยตัดสินใจ ขออนุญาตกลับมาถามตอนท้ายครับ</p>
+    <p>ตั้งแต่จบวิชา RM เรา<strong>รันการทดลองเดิมซ้ำอีกรอบ</strong> เพื่อเช็กว่าผลเชื่อได้ครับ ผลออกมาเกือบเท่าเดิม ต่างกันน้อยมาก</p>
+    <p>ระหว่างรันเจอปัญหานิดหน่อย คือเวอร์ชันโปรแกรมไม่ตรงกับตอนแรก เราแก้แล้ว และบันทึกเวอร์ชันไว้ในโค้ด คนอื่นจะได้รันได้ผลเดียวกัน</p>
+    <p><span class="cue">ชี้คอลัมน์กลาง</span> ที่ยังติดคือ ยังไม่มีภาพถ่ายจริง เพราะฉลากมีเลขผู้ป่วย</p>
+    <p><span class="cue">ชี้คอลัมน์ขวา</span> และมี 3 เรื่องที่อยากให้อาจารย์ช่วยตัดสิน จะขอถามตอนท้ายครับ</p>
   </div>
 </div>
 
 <!-- 3 -->
 <div class="slide">
-  <div class="head"><div class="no">3</div><h2>ปัญหาและช่องว่างงานวิจัย</h2><span class="tag a">อชิรวิทย์</span><span class="time">45 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>ยังไม่มีงานที่ทำนาย 4 มุมของรหัสเล็กหลายอันโดยตรง</b></div>
+  <div class="head"><div class="no">3</div><h2>ปัญหา และสิ่งที่ยังไม่มีใครทำ</h2><span class="tag a">อชิรวิทย์</span><span class="time">45 วินาที</span></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>รหัสเล็กมาก และยังไม่มีงานไหนหามุมของรหัสเล็ก ๆ หลายอันพร้อมกัน</b></div>
   <div class="say">
-    <p>ทวนปัญหาสั้น ๆ ครับ เราอยากถ่ายสไลด์ 10 แผ่นในภาพเดียวแล้วได้เลขครบ แต่พอถ่ายรวม <span class="cue">ชี้รูปขวา</span> รหัสแต่ละช่องเหลือแค่ประมาณ 4 พิกเซล ส่งทั้งภาพให้ตัวอ่านตรง ๆ อ่านได้แค่ <strong>64%</strong></p>
-    <p>จาก 9 งานที่ทบทวนใน RM แบ่งได้ 3 กลุ่ม กลุ่มที่ตีกรอบ กรอบไม่แก้ความเอียง กลุ่มที่ใช้ mask ก็แปลงกลับเป็นกรอบและไม่ได้วัดการอ่าน ส่วนกลุ่มที่หามุม หาด้วยเรขาคณิตและทำทีละรหัส</p>
-    <p>ช่องว่างจึงอยู่ตรงนี้ครับ <strong>ยังไม่มีงานที่ให้โมเดลทำนาย 4 มุมของรหัสเล็กหลายอันโดยตรง</strong></p>
+    <p>ปัญหาคือ พอถ่ายสไลด์ 10 แผ่นในรูปเดียว <span class="cue">ชี้รูปขวา</span> รหัสจะเล็กมาก ช่องหนึ่งของรหัสเหลือแค่ประมาณ 4 พิกเซล ถ้าส่งทั้งรูปให้โปรแกรมอ่าน อ่านได้แค่ <strong>64%</strong></p>
+    <p>เราดูงานวิจัยมา 9 งาน บางงานแค่ตีกรอบ บางงานระบายพื้นที่ แต่ไม่ได้วัดว่าอ่านได้จริงไหม ส่วนงานที่หามุม ก็ทำได้ทีละรหัส</p>
+    <p>สรุปคือ <strong>ยังไม่มีงานไหนหามุมของรหัสเล็ก ๆ หลายอันในรูปเดียว</strong> ครับ</p>
   </div>
 </div>
 
 <!-- 4 -->
 <div class="slide">
-  <div class="head"><div class="no">4</div><h2>ข้อมูล การแบ่งชุด และตัวชี้วัด</h2><span class="tag a">อชิรวิทย์</span><span class="time">45 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>ข้อมูลและ split ล็อกแล้ว เสนอให้ล็อก metric เป็น read rate</b></div>
+  <div class="head"><div class="no">4</div><h2>ข้อมูล และวิธีวัดผล</h2><span class="tag a">อชิรวิทย์</span><span class="time">45 วินาที</span></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>ข้อมูลล็อกแล้ว เราอยากวัดผลด้วย "อ่านได้กี่เปอร์เซ็นต์"</b></div>
   <div class="say">
-    <p>ข้อมูลเป็นภาพสังเคราะห์ 3,600 ภาพ 19,506 รหัส สร้างจาก seed เดิม รันซ้ำแล้วได้ตรงทุกช่วงความละเอียด <span class="cue">ชี้แถบสี</span> แบ่ง train 2,100 val 450 test 450 ส่วนภาพถือกล้องด้วยมือ 600 ภาพใช้ทดสอบอย่างเดียว ไม่ได้ใช้เทรนครับ</p>
-    <p>ตัวชี้วัด เราเสนอให้ล็อกแบบนี้ครับ <strong>ตัวหลักคืออัตราอ่านได้</strong> ช่วงกล้อง 8 และ 12 ล้านพิกเซล ตัวรองคือความคลาดของมุม และต้องอ่านผิดเป็นศูนย์ เหตุผลคือ AP ตันแล้วทุกโมเดล ใช้แยกไม่ได้</p>
+    <p>ข้อมูลเป็นภาพที่เราสร้างเองด้วยคอมพิวเตอร์ 3,600 ภาพ เพราะรู้ตำแหน่งมุมได้แม่นทุกจุด <span class="cue">ชี้แถบสี</span> แบ่งเป็นชุดเทรน ชุดตรวจ ชุดทดสอบ และภาพถือกล้องอีก 600 ภาพไว้ทดสอบอย่างเดียว ชุดพวกนี้ล็อกแล้ว ไม่เปลี่ยนตลอดเทอม</p>
+    <p>ส่วนการวัดผล เราเสนอให้ใช้ <strong>"อ่านได้กี่เปอร์เซ็นต์"</strong> เป็นตัวหลัก ดูความแม่นของมุมเป็นตัวรอง และต้องไม่อ่านผิดเลย เหตุผลคือคะแนน AP แบบเดิมได้เกือบเต็มทุกโมเดล เลยใช้เทียบไม่ได้ครับ</p>
   </div>
-  <div class="handover">ส่งต่อ: "ต่อไปธีรปรัชญ์จะเล่าผลจาก RM ครับ"</div>
+  <div class="handover">ส่งต่อ: "ต่อไปธีรปรัชญ์จะเล่าว่าเราเจออะไรครับ"</div>
 </div>
 
 <!-- 5 -->
 <div class="slide">
-  <div class="head"><div class="no">5</div><h2>ผลจากวิชา RM</h2><span class="tag b">ธีรปรัชญ์</span><span class="time">50 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>มุมจากโมเดลทำให้ดัดภาพอ่านได้ ~20% ส่วนมุมจริงอ่านได้ 80%</b></div>
+  <div class="head"><div class="no">5</div><h2>ผลที่เจอ</h2><span class="tag b">ธีรปรัชญ์</span><span class="time">50 วินาที</span></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>มุมจากโมเดลอ่านได้ 20% แต่ถ้ามุมถูก อ่านได้ 80%</b></div>
   <div class="say">
-    <p>ครับ ผลจาก RM คือโมเดลทุกตัว<strong>หารหัสเจอเกือบครบ</strong> ปัญหาไม่ได้อยู่ที่การหา</p>
-    <p><span class="cue">ชี้กราฟ</span> แต่ดูกราฟนี้ครับ ถ้าเอามุมที่โมเดลให้ไปดัดภาพ ภาพถือกล้องที่ 8 ล้านพิกเซลอ่านได้แค่ 11 ถึง 23% แต่ถ้าใช้มุมจริง <span class="cue">ชี้แท่งแดง</span> อ่านได้ <strong>80%</strong></p>
-    <p><span class="cue">ชี้ด้านขวา</span> สาเหตุคือมุมจากโมเดลคลาด 1.5 ถึง 2.9 พิกเซล ขณะที่มุมจริงคลาดแค่ 0.38 และภาพถูกย่อจาก 3264 เหลือ 1280 พิกเซลก่อนเข้าโมเดล รอบ rerun ก็ได้ผลเดิม</p>
-    <p>สรุปคือ <strong>คอขวดอยู่ที่มุม</strong> ครับ</p>
+    <p>ครับ เราเจอว่าโมเดลทุกตัว<strong>หารหัสเจอเกือบครบ</strong> ปัญหาไม่ได้อยู่ที่การหา</p>
+    <p><span class="cue">ชี้แท่งเทา</span> ปัญหาอยู่ที่มุมครับ ถ้าเอามุมที่โมเดลหาได้ไปดัดภาพ ภาพที่ถือกล้องถ่ายอ่านได้แค่ประมาณ <strong>20%</strong></p>
+    <p><span class="cue">ชี้แท่งแดง</span> แต่ถ้าใช้มุมที่ถูกต้องจริง อ่านได้ <strong>80%</strong> ครับ ห่างกันมาก</p>
+    <p><span class="cue">ชี้ด้านขวา</span> สาเหตุคือมุมจากโมเดลเพี้ยนไปหลายพิกเซล และภาพถูกย่อเล็กลงก่อนเข้าโมเดล</p>
+    <p>สรุปคือ <strong>ปัญหาอยู่ที่มุม</strong> ครับ</p>
   </div>
 </div>
 
 <!-- 6 -->
 <div class="slide">
-  <div class="head"><div class="no">6</div><h2>สมมติฐานของโมเดลใหม่</h2><span class="tag b">ธีรปรัชญ์</span><span class="time">45 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>ถ้าทำนายมุมโดยตรง การดัดภาพจะอ่านได้ใกล้ oracle</b></div>
+  <div class="head"><div class="no">6</div><h2>ไอเดียโมเดลใหม่</h2><span class="tag b">ธีรปรัชญ์</span><span class="time">45 วินาที</span></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>ให้โมเดลหามุมเองโดยตรง แทนที่จะเดามุมจากพื้นที่ที่ระบาย</b></div>
   <div class="say">
-    <p>ตอนนี้มุมเป็นแค่ผลพลอยได้จาก mask ครับ <span class="cue">ชี้ซ้าย</span> โมเดลไม่ได้ถูกฝึกให้หามุมเลย</p>
-    <p>เราจึงตั้งสมมติฐานว่า <strong>ถ้าให้โมเดลทำนาย 4 มุมโดยตรง การดัดภาพจะอ่านได้ใกล้มุมจริง</strong> มี 2 แนวทางครับ <span class="cue">ชี้ขวา</span> V1 ใส่หัวทำนาย 4 จุดใน detector เดียว และ V2 หากรอบก่อน แล้วให้โมเดลเล็กปรับมุมบนภาพความละเอียดเต็ม</p>
-    <p>เกณฑ์สำเร็จที่เสนอคือ มุมคลาดต่ำกว่า 1 พิกเซล ดัดภาพถือกล้องอ่านได้อย่างน้อย 50% และอ่านผิดเป็นศูนย์ โดยเทียบกับ baseline 3 ตัวด้วยงบเวลาเทรนเท่ากันครับ</p>
+    <p><span class="cue">ชี้ซ้าย</span> ตอนนี้โมเดลระบายพื้นที่ของรหัส แล้วเราค่อยเดามุมจากพื้นที่นั้น โมเดลไม่เคยถูกสอนให้หามุมเลย</p>
+    <p><span class="cue">ชี้ขวา</span> ไอเดียของเราคือ<strong>สอนให้โมเดลหามุมโดยตรง</strong> มี 2 แบบครับ แบบแรก ให้โมเดลตัวเดียวทายจุด 4 มุมเลย แบบที่สอง หากรอบก่อน แล้วค่อยใช้โมเดลเล็กอีกตัวปรับมุมให้แม่นบนภาพที่ชัด</p>
+    <p>เป้าหมายคือ ภาพถือกล้องต้องอ่านได้อย่างน้อย <strong>50%</strong> จากตอนนี้ 20% และต้องไม่อ่านผิด โดยเทียบกับโมเดลเดิม 3 ตัวครับ</p>
   </div>
 </div>
 
 <!-- 7 -->
 <div class="slide">
-  <div class="head"><div class="no">7</div><h2>Next steps และคำถามถึงอาจารย์</h2><span class="tag b">ธีรปรัชญ์</span><span class="time">40 วินาที</span></div>
-  <div class="key">ประโยคหลัก: <b>มุมคือคอขวด ต่อไปออกแบบ V1/V2 ให้พร้อมในครั้งที่ 2</b></div>
+  <div class="head"><div class="no">7</div><h2>สรุป และคำถามถึงอาจารย์</h2><span class="tag b">ธีรปรัชญ์</span><span class="time">40 วินาที</span></div>
+  <div class="key"><span>ประโยคหลัก:</span> <b>ปัญหาอยู่ที่มุม ครั้งหน้าเราจะมาพร้อมแบบโมเดลใหม่</b></div>
   <div class="say">
-    <p>สรุป 3 ข้อครับ การหารหัสไม่ใช่ปัญหา มุมจาก mask ทำให้ดัดภาพพัง และโมเดลใหม่ของเราคือการทำนายมุมโดยตรง</p>
-    <p>ก่อนครั้งที่ 2 เราจะทำ Experiment Log ค้นงานด้าน keypoint เพิ่ม ออกแบบ V1 กับ V2 พร้อม pipeline บนข้อมูลชุดย่อย และร่างหน้าจอ Application ครับ</p>
-    <p>ขออนุญาตถามอาจารย์ 3 เรื่องครับ</p>
-    <p>หนึ่ง ล็อกตัวชี้วัดตามหน้า 4 ได้ไหมครับ<br>สอง ชุดทดสอบภาพจริงควรมีประมาณกี่ภาพครับ<br>สาม เทียบ baseline ควรใช้งบเวลาเทรนเท่ากัน หรือจำนวน epoch เท่ากันครับ</p>
+    <p>สรุปสั้น ๆ ครับ หารหัสเจอแล้ว แต่มุมไม่แม่น เราเลยจะทำโมเดลที่หามุมเก่งขึ้น</p>
+    <p>ก่อนเจออาจารย์ครั้งหน้า เราจะทำตารางบันทึกการทดลอง หางานวิจัยเรื่องการหามุมเพิ่ม ออกแบบโมเดลทั้ง 2 แบบ และร่างหน้าจอแอปครับ</p>
+    <p>ขอถามอาจารย์ 3 เรื่องครับ</p>
+    <p>หนึ่ง ใช้ "อ่านได้กี่เปอร์เซ็นต์" เป็นตัววัดหลักได้ไหมครับ<br>สอง ควรถ่ายภาพจริงมาทดสอบประมาณกี่ภาพครับ<br>สาม เวลาเทียบกับโมเดลเดิม ควรให้เวลาเทรนเท่ากัน หรือจำนวนรอบเทรนเท่ากันครับ</p>
     <p>ขอบคุณครับ</p>
   </div>
 </div>
@@ -151,47 +184,47 @@
 <!-- Q&A -->
 <div class="page-break"></div>
 <div class="kicker">เตรียมไว้สำหรับช่วงคุย 15 นาที</div>
-<h1>คำถามที่อาจารย์น่าจะถาม</h1>
-<div class="sub">คำตอบเป็นแนวทาง เรียบเรียงด้วยคำของตัวเองได้ · เปิด Appendix ประกอบตามที่ระบุ</div>
+<h1>ถ้าอาจารย์ถาม ตอบแบบนี้</h1>
+<div class="sub">พูดคำตอบสั้น ๆ ก่อน ถ้าอาจารย์ถามต่อ ค่อยเปิด Appendix ที่บอกไว้</div>
 
 <div class="qa">
-  <div class="q"><span>Q1</span> ผลเดิมเชื่อถือได้แค่ไหน มี data leakage ไหม แบ่ง split ยังไง</div>
-  <div class="a">แต่ละภาพสร้างขึ้นแยกกันและถูกจัดเข้า split เดียวเท่านั้น ระดับภาพ ไม่มีภาพซ้ำข้ามชุด การแบ่งคุมให้ทุกชุดมีช่วงความละเอียดครบ ข้อความในรหัสสุ่มใหม่ทุกอัน และภาพถือกล้องใช้ทดสอบอย่างเดียว ข้อจำกัดจริงคือทุกชุดมาจากตัวสร้างภาพตัวเดียวกัน ผลจึงยืนยันได้แค่บนภาพสังเคราะห์ ต้องมีชุดทดสอบภาพจริงก่อนสรุปผลสุดท้าย</div>
-  <div class="ref">หน้า 4 · Appendix 6 (rerun)</div>
+  <div class="q"><span>Q1</span> ผลเชื่อถือได้ไหม ข้อมูลชุดเทรนกับชุดทดสอบปนกันหรือเปล่า</div>
+  <div class="a">ไม่ปนครับ ทุกภาพสร้างแยกกัน และอยู่ได้แค่ชุดเดียว ภาพถือกล้องก็ใช้ทดสอบอย่างเดียว ข้อจำกัดคือทุกภาพมาจากเครื่องสร้างภาพตัวเดียวกัน เราเลยต้องมีภาพถ่ายจริงมาทดสอบก่อนสรุป</div>
+  <div class="ref">หน้า 4 · Appendix 6</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q2</span> เทียบ baseline ยุติธรรมไหม</div>
-  <div class="a">ทุกตัวใช้ split เดียวกัน ภาพ 1280 พิกเซล เทรน 60 นาที seed 0 ข้อที่ไม่ยุติธรรมคือ RF-DETR เทรนช้า ในงบเวลาเลยได้แค่ 2 epoch เราจึงรายงานคู่กับรุ่นที่เทรน 16 epoch ไว้ด้วย นี่คือเหตุผลที่ถามอาจารย์ว่าควรใช้งบเวลาหรือ epoch เท่ากัน</div>
+  <div class="q"><span>Q2</span> เทียบกับโมเดลเดิมยุติธรรมไหม</div>
+  <div class="a">ทุกตัวใช้ข้อมูลเดียวกัน และเทรนคนละ 60 นาทีเท่ากัน แต่ RF-DETR เทรนช้า ใน 60 นาทีเลยเทรนได้แค่ 2 รอบ เราเลยรายงานแบบเทรนนานกว่าไว้ด้วย นี่คือเหตุผลที่ถามอาจารย์ข้อ 3</div>
   <div class="ref">Appendix 3</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q3</span> GPU พอไหม</div>
-  <div class="a">ใช้ RTX 5070 12 GB เครื่องเดียว YOLO เทรน 60 นาทีพอ ส่วน RF-DETR ต้องใช้ batch 1 กับ gradient accumulation 8 จึงจะพอหน่วยความจำ</div>
+  <div class="q"><span>Q3</span> การ์ดจอพอไหม</div>
+  <div class="a">พอครับ ใช้ RTX 5070 การ์ดเดียว โมเดลใหญ่ต้องเทรนทีละภาพ แต่ก็รันได้</div>
   <div class="ref">Appendix 7</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q4</span> ทำไมไม่ใช้ AP เป็นตัวหลัก</div>
-  <div class="a">rig AP50 ได้ประมาณ 1.00 ทุกโมเดล แยกไม่ออก และเป้าหมายจริงของระบบคืออ่านเลขได้ ไม่ใช่วาด mask ได้ อัตราอ่านได้จึงตรงกับงานมากกว่า ส่วน AP ยังรายงานไว้ประกอบ</div>
+  <div class="q"><span>Q4</span> ทำไมไม่ใช้คะแนน AP</div>
+  <div class="a">เพราะทุกโมเดลได้เกือบเต็มเหมือนกัน เทียบไม่ออก และสิ่งที่ผู้ใช้ต้องการจริงคือ "อ่านเลขได้" ไม่ใช่ "ระบายพื้นที่สวย" แต่เรายังรายงาน AP ไว้ด้วย</div>
   <div class="ref">หน้า 4 · Appendix 2</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q5</span> ภาพจริงจะได้จากไหน</div>
-  <div class="a">แผนคือพิมพ์แท่นถ่ายภาพจริงจากแบบ CAD แล้วถ่ายภาพในแล็บตาม PDPA ภาพเก็บในเครื่องเท่านั้น ไม่ขึ้นรีโป และใช้เป็นชุดทดสอบเท่านั้น จำนวนภาพคือคำถามข้อ 2 ที่ถามอาจารย์</div>
+  <div class="q"><span>Q5</span> ภาพจริงจะเอามาจากไหน</div>
+  <div class="a">จะพิมพ์แท่นถ่ายภาพจริงจากแบบที่ออกแบบไว้ แล้วถ่ายในแล็บตามกฎ PDPA ภาพเก็บในเครื่องเท่านั้น ไม่อัปขึ้นเน็ต</div>
   <div class="ref">Appendix 7</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q6</span> จะเริ่ม V1 หรือ V2 ก่อน</div>
-  <div class="a">ตั้งใจเริ่ม V1 ก่อน เพราะต่อยอดจาก YOLO ที่มีอยู่ได้เร็ว ส่วน V2 น่าจะแม่นกว่าเพราะใช้ความละเอียดเต็ม แต่ช้ากว่า ลำดับและ ablation จะเสนอละเอียดในครั้งที่ 2 (ถ้าอาจารย์แนะนำต่าง ให้จดไว้)</div>
+  <div class="q"><span>Q6</span> จะเริ่มแบบไหนก่อน</div>
+  <div class="a">ตั้งใจเริ่มแบบแรกก่อน เพราะทำต่อจากโมเดลที่มีอยู่ได้เร็ว แบบที่สองน่าจะแม่นกว่าแต่ช้ากว่า ถ้าอาจารย์แนะนำอย่างอื่น จดไว้แล้วปรับตาม</div>
   <div class="ref">หน้า 6</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q7</span> อ่านผิดเป็นศูนย์จริงไหม</div>
-  <div class="a">จริงครับ รอบ RM อ่านผิด 0 จาก 4,754 ครั้ง และรอบ rerun ก็เป็น 0 ทุกตาราง DataMatrix มีรหัสแก้ข้อผิดพลาด (Reed-Solomon) ในตัว ส่วนใหญ่ถ้าภาพไม่ชัดตัวอ่านจะอ่านไม่ออก มากกว่าจะอ่านออกมาผิด แต่ยังต้องยืนยันซ้ำบนภาพจริง</div>
+  <div class="q"><span>Q7</span> ไม่เคยอ่านผิดเลยจริงเหรอ</div>
+  <div class="a">จริงครับ ทั้งรอบแรกและรอบที่รันซ้ำ อ่านผิด 0 ครั้ง เพราะรหัสแบบนี้มีระบบเช็กความถูกต้องในตัว ถ้าภาพไม่ชัดมักจะอ่านไม่ออก มากกว่าจะอ่านผิด แต่ต้องลองกับภาพจริงอีกที</div>
   <div class="ref">Appendix 2, 6</div>
 </div>
 <div class="qa">
-  <div class="q"><span>Q8</span> Application หน้าตาจะเป็นยังไง</div>
-  <div class="a">Web app ที่รับภาพสไลด์ 10 แผ่น แสดงเลขรหัสของแต่ละแผ่น และบอกแผ่นที่อ่านไม่ได้ให้สแกนเอง รายละเอียดผู้ใช้ use case และ sketch หน้าจอจะเตรียมมาในครั้งที่ 2</div>
+  <div class="q"><span>Q8</span> แอปจะหน้าตาแบบไหน</div>
+  <div class="a">เป็นเว็บที่อัปรูปสไลด์ 10 แผ่น แล้วโชว์เลขรหัสของแต่ละแผ่น แผ่นไหนอ่านไม่ได้ ระบบจะบอกให้สแกนเอง รายละเอียดหน้าจอจะเอามาครั้งหน้า</div>
   <div class="ref">หน้า 7</div>
 </div>
 
