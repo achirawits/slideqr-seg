@@ -1,0 +1,169 @@
+/* ==========================================================================
+   XENON UI — TOKENS
+   shadcn/ui token model, oklch, dark-only.
+   Every value below was measured from xenonhub.pro; the three marked
+   "corrected" are deviations that fix a measured accessibility failure.
+   ========================================================================== */
+
+:root {
+  /* ---------- 1. SURFACES (shadcn naming) ---------- */
+
+  --background: oklch(14.1% 0.005 285.823);   /* page */
+  --foreground: oklch(98.5% 0 0);             /* primary text */
+  --card: oklch(21% 0.006 285.885);           /* cards, panels */
+  --card-foreground: oklch(98.5% 0 0);
+  --popover: oklch(21% 0.006 285.885);
+  --primary: oklch(21% 0.006 285.885);        /* neutral, NOT the brand */
+  --primary-foreground: oklch(98.5% 0 0);
+  --secondary: oklch(96.7% 0.001 286.375);
+  --muted: oklch(27.4% 0.006 286.033);
+  --muted-foreground: oklch(70.8% 0.008 286.067);
+  --accent: oklch(27.4% 0.006 286.033);
+  --border: oklch(100% 0 0 / 0.1);
+  --input: oklch(100% 0 0 / 0.12);
+  --ring: #6366f1;
+
+  /* charcoal — the actual body paint on the live site */
+  --charcoal: #08090a;
+  --charcoal-2: #0d0e10;
+
+  /* ---------- 2. BRAND (this is what the live site lacks) ---------- */
+
+  --brand: #6366f1;          /* measured: every indigo CTA */
+  --brand-hover: #4f46e5;
+  --brand-ink: #5b5ef0;      /* corrected: white on this = 4.94 (AA) */
+  --brand-soft: rgb(99 102 241 / 0.14);
+  --brand-line: rgb(99 102 241 / 0.35);
+  --brand-glow: 0 18px 48px -24px rgb(99 102 241 / 0.85);
+
+  --brand-50: #eef0ff;
+  --brand-100: #e0e3ff;
+  --brand-200: #c7caff;
+  --brand-300: #a5a8fc;
+  --brand-400: #8386f7;
+  --brand-500: #6366f1;
+  --brand-600: #5b5ef0;
+  --brand-700: #4f46e5;
+  --brand-800: #4338ca;
+  --brand-900: #3730a3;
+
+  /* ---------- 3. STATUS ---------- */
+
+  --ok: #22c55e;
+  --ok-soft: rgb(34 197 94 / 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgb(245 158 11 / 0.14);
+  --bad: #ef4444;
+  --bad-soft: rgb(239 68 68 / 0.14);
+  --info: #38bdf8;
+  --info-soft: rgb(56 189 248 / 0.14);
+  --gold: #fbbf24;           /* star rating */
+  --money: #22c55e;          /* price in product page */
+
+  /* ---------- 4. TEXT ---------- */
+
+  --text-1: #fbfbfb;
+  --text-2: #dedede;
+  --text-3: #a1a1aa;         /* muted-foreground */
+  --text-4: #8a8a93;         /* meta — 5.24:1 on card, 5.82:1 on canvas */
+  --text-disabled: #71717a;  /* disabled only — 3.71:1, never body text */
+
+  /* ---------- 5. TYPE ---------- */
+
+  --font-sans: "LineSeed", "LINE Seed Sans", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --text-hero: 6rem;         /* 96 */
+  --text-display: 3rem;      /* 48 */
+  --text-h1: 2.25rem;        /* 36 */
+  --text-h2: 1.5rem;         /* 24 */
+  --text-h3: 1.125rem;       /* 18 */
+  --text-body: 1rem;         /* 16 */
+  --text-sm: 0.875rem;       /* 14 */
+  --text-xs: 0.75rem;        /* 12 */
+
+  --weight-regular: 400;
+  --weight-bold: 700;
+  --weight-black: 800;
+
+  --leading-hero: 1;
+  --leading-display: 1.25;
+  --leading-body: 1.5;
+  --leading-relaxed: 1.65;
+
+  --tracking-tight: -0.02em;
+
+  /* ---------- 6. SPACE ---------- */
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-40: 10rem;
+
+  --section-y: var(--space-24);
+  --gutter: var(--space-4);
+  --container: 80rem;        /* 1280 */
+  --measure: 68ch;
+
+  /* ---------- 7. RADIUS ---------- */
+
+  --radius: 0.625rem;        /* 10 — the shadcn base */
+  --radius-xs: 6px;
+  --radius-sm: 8px;          /* buttons */
+  --radius-md: 10px;
+  --radius-card: 14px;       /* feature + review cards */
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-frame: 30px;      /* double-bezel mockup */
+  --radius-pill: 999px;
+
+  /* ---------- 8. ELEVATION ---------- */
+
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.6);
+  --shadow-2: 0 8px 24px -8px rgb(0 0 0 / 0.7);
+  --shadow-3: 0 24px 60px -24px rgb(0 0 0 / 0.85);
+  --shadow-4: 0 40px 90px -40px rgb(0 0 0 / 0.9);
+  --inner-top: inset 0 1px 0 rgb(255 255 255 / 0.06);
+
+  /* the signature: a 4px bezel around a 16px inner frame */
+  --bezel: 4px;
+  --bezel-color: oklch(20.5% 0 0);
+
+  /* ---------- 9. MOTION ---------- */
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 320ms;
+  --duration-entrance: 700ms;
+
+  /* ---------- 10. LAYERS / A11Y ---------- */
+
+  --z-nav: 50;
+  --z-overlay: 100;
+  --z-modal: 200;
+  --z-toast: 300;
+
+  --tap-min: 44px;
+  --focus-ring: 0 0 0 2px var(--charcoal), 0 0 0 4px var(--brand);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0.01ms;
+    --duration-base: 0.01ms;
+    --duration-slow: 0.01ms;
+    --duration-entrance: 0.01ms;
+  }
+}

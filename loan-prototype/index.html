@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SlideQR Archive — ต้นแบบระบบยืม-คืน</title>
+<link rel="preload" href="assets/fonts/line-seed-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/line-seed-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/uikit.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="nav nav--solid enter--nav">
+  <div class="container">
+    <div class="nav__shell">
+      <a class="nav__brand" href="#search">
+        <span class="mark" aria-hidden="true"></span>
+        SlideQR Archive
+      </a>
+      <nav class="nav__links" aria-label="หน้าหลัก">
+        <a class="nav__link" href="#intake" data-page="intake">รับเข้า</a>
+        <a class="nav__link" href="#search" data-page="search">ค้นหา</a>
+        <a class="nav__link" href="#borrow" data-page="borrow">ยืม</a>
+        <a class="nav__link" href="#return" data-page="return">คืน</a>
+      </nav>
+      <div class="nav__actions">
+        <span class="badge badge--warn nav__proto">ต้นแบบ · ข้อมูลสมมติ</span>
+        <button class="btn btn--ghost btn--sm" id="reset" type="button">รีเซ็ตข้อมูล</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <!-- ============================== รับเข้า ============================== -->
+  <section class="page" id="page-intake" hidden>
+    <div class="page__head">
+      <p class="eyebrow">ขั้นที่ 1 · รับเข้าคลัง</p>
+      <h1 class="display">รับถาดเข้า แล้วเก็บลงกล่อง</h1>
+      <p class="lead">ถ่ายภาพทั้งถาดครั้งเดียว โมเดลอ่านโค้ดทุกชิ้นให้ ชิ้นที่อ่านไม่ออกพิมพ์เพิ่มได้ จากนั้นเลือกกล่องแล้วบันทึก</p>
+    </div>
+
+    <div class="split">
+      <div class="stack">
+        <div class="bezel">
+          <div class="bezel__inner">
+            <div class="bezel__screen tray" id="tray" aria-label="ภาพถาดจำลอง"></div>
+          </div>
+        </div>
+        <div class="spread">
+          <div class="segmented" role="group" aria-label="ชนิดของในถาด">
+            <button type="button" class="seg" data-kind="slide" aria-pressed="true">ถาดสไลด์</button>
+            <button type="button" class="seg" data-kind="block" aria-pressed="false">ถาดบล็อกพาราฟิน</button>
+          </div>
+          <button class="btn btn--primary" id="snap" type="button">ถ่ายภาพถาด (จำลอง)</button>
+        </div>
+        <p class="micro">ต้นแบบนี้สุ่ม ID แทนผลจากโมเดล ระบบจริงจะส่งภาพเข้าโมเดล segmentation + zxing ที่ทำไว้เทอมที่แล้ว</p>
+      </div>
+
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="h3">รายการในถาด</h2>
+          <span class="badge" id="tray-count">0 ชิ้น</span>
+        </div>
+        <div class="panel__body stack">
+          <form class="input-group" id="intake-add" autocomplete="off">
+            <label class="sr-only" for="intake-id">เพิ่ม ID ด้วยมือหรือเครื่องสแกน</label>
+            <input class="input mono" id="intake-id" placeholder="สแกน / พิมพ์ ID แล้วกด Enter">
+            <button class="btn btn--outline" type="submit">เพิ่ม</button>
+          </form>
+          <div class="list" id="tray-list"></div>
+          <div class="field">
+            <label class="field__label" for="intake-box">เก็บลงกล่อง</label>
+            <select class="input" id="intake-box"></select>
+            <div class="progress" aria-hidden="true"><div class="progress__bar" id="box-fill"></div></div>
+            <span class="field__hint" id="box-hint"></span>
+          </div>
+          <button class="btn btn--primary btn--block btn--lg" id="intake-save" type="button" disabled>บันทึกเข้าคลัง</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== ค้นหา ============================== -->
+  <section class="page" id="page-search" hidden>
+    <div class="page__head">
+      <p class="eyebrow">ค้นหา</p>
+      <h1 class="display">ID นี้อยู่กล่องไหน</h1>
+      <p class="lead">พิมพ์หรือสแกน ID ทั้งหมดหรือบางส่วน ระบบบอกกล่อง ชั้น และสถานะการยืมทันที</p>
+    </div>
+
+    <div class="stats" id="stats"></div>
+
+    <div class="stack">
+      <label class="sr-only" for="q">ค้นหา ID</label>
+      <input class="input input--xl mono" id="q" placeholder="เช่น S68-0123 หรือ 0123" autocomplete="off">
+      <div class="row" role="group" aria-label="ตัวกรอง">
+        <button type="button" class="chip" data-filter="all" aria-pressed="true">ทั้งหมด</button>
+        <button type="button" class="chip" data-filter="slide" aria-pressed="false">สไลด์</button>
+        <button type="button" class="chip" data-filter="block" aria-pressed="false">บล็อก</button>
+        <button type="button" class="chip" data-filter="out" aria-pressed="false">ถูกยืม</button>
+        <button type="button" class="chip" data-filter="overdue" aria-pressed="false">เกินกำหนด</button>
+      </div>
+    </div>
+
+    <div class="split split--wide mt-6">
+      <div class="list" id="results"></div>
+      <aside class="panel" id="detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <!-- ============================== ยืม ============================== -->
+  <section class="page" id="page-borrow" hidden>
+    <div class="page__head">
+      <p class="eyebrow">ขั้นที่ 2 · ยืมออก</p>
+      <h1 class="display">หยิบของให้แพทย์</h1>
+      <p class="lead">สแกน ID ที่แพทย์ขอ ระบบเรียงใบหยิบตามกล่องและชั้น เดินหยิบรอบเดียว แล้วบันทึกผู้ยืมกับวันครบคืน</p>
+    </div>
+
+    <div class="split">
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="h3">ใบหยิบของ</h2>
+          <span class="badge" id="basket-count">0 ชิ้น</span>
+        </div>
+        <div class="panel__body stack">
+          <form class="input-group" id="borrow-add" autocomplete="off">
+            <label class="sr-only" for="borrow-id">ID ที่ต้องการยืม</label>
+            <input class="input mono" id="borrow-id" placeholder="สแกน / พิมพ์ ID แล้วกด Enter">
+            <button class="btn btn--outline" type="submit">เพิ่ม</button>
+          </form>
+          <p class="field__error" id="borrow-err" role="alert"></p>
+          <div id="picklist"></div>
+          <button class="btn btn--ghost btn--sm" id="borrow-demo" type="button">ใส่ตัวอย่าง 3 ชิ้น</button>
+        </div>
+      </div>
+
+      <form class="panel" id="borrow-form">
+        <div class="panel__head"><h2 class="h3">ผู้ยืม</h2></div>
+        <div class="panel__body stack">
+          <div class="field">
+            <label class="field__label" for="b-name">ชื่อผู้ยืม</label>
+            <input class="input" id="b-name" required placeholder="เช่น นพ. ตัวอย่าง">
+          </div>
+          <div class="field">
+            <label class="field__label" for="b-dept">หน่วยงาน</label>
+            <input class="input" id="b-dept" list="depts" placeholder="เช่น พยาธิวิทยา">
+            <datalist id="depts"><option value="พยาธิวิทยา"><option value="อายุรกรรม"><option value="ศัลยกรรม"><option value="โรงพยาบาลภายนอก"></datalist>
+          </div>
+          <div class="field">
+            <span class="field__label" id="b-reason-l">เหตุผล</span>
+            <div class="segmented segmented--wrap" role="group" aria-labelledby="b-reason-l" id="b-reason">
+              <button type="button" class="seg" aria-pressed="true">ส่องทบทวน</button>
+              <button type="button" class="seg" aria-pressed="false">ย้อมเพิ่ม</button>
+              <button type="button" class="seg" aria-pressed="false">ส่งปรึกษา</button>
+              <button type="button" class="seg" aria-pressed="false">วิจัย/สอน</button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field__label" for="b-due">วันครบกำหนดคืน</label>
+            <input class="input" id="b-due" type="date" required>
+          </div>
+          <button class="btn btn--primary btn--block btn--lg" id="borrow-save" type="submit" disabled>ยืนยันการยืม</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============================== คืน ============================== -->
+  <section class="page" id="page-return" hidden>
+    <div class="page__head">
+      <p class="eyebrow">ขั้นที่ 3 · รับคืน</p>
+      <h1 class="display">สแกนแล้วรู้เลยว่าเก็บกล่องไหน</h1>
+      <p class="lead">ของที่คืนกลับเข้ากล่องเดิมเสมอ ระบบจองช่องไว้ตั้งแต่ตอนยืม ไม่ต้องเปิด Google Sheet หา</p>
+    </div>
+
+    <form class="input-group" id="return-add" autocomplete="off">
+      <label class="sr-only" for="return-id">ID ที่นำมาคืน</label>
+      <input class="input input--xl mono" id="return-id" placeholder="สแกน / พิมพ์ ID ที่นำมาคืน">
+      <button class="btn btn--primary btn--lg" type="submit">คืน</button>
+    </form>
+
+    <div id="return-result" class="mt-6" aria-live="assertive"></div>
+
+    <div class="split mt-8">
+      <div class="panel">
+        <div class="panel__head">
+          <h2 class="h3">ยังไม่คืน</h2>
+          <span class="badge" id="out-count"></span>
+        </div>
+        <div class="panel__body list" id="out-list"></div>
+      </div>
+      <div class="panel">
+        <div class="panel__head"><h2 class="h3">คืนล่าสุด</h2></div>
+        <div class="panel__body list" id="returned-list"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<div class="toast-host" id="toasts" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

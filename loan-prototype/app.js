@@ -1,0 +1,398 @@
+// SlideQR Archive — clickable prototype. All data is fictional and lives in localStorage.
+"use strict";
+
+const KEY = "slideqr-archive-v1";
+const DAY = 864e5;
+const today = () => new Date(new Date().toDateString());
+const iso = (d) => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const thDate = (s) => new Date(s).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const norm = (s) => s.trim().toUpperCase();
+const TYPE = { slide: "สไลด์", block: "บล็อก" };
+
+// ------------------------------------------------------------------ data
+
+function seed() {
+  let r = 7; // deterministic demo data
+  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
+  const boxes = {};
+  for (let i = 1; i <= 24; i++) {
+    const no = String(i).padStart(3, "0");
+    const type = i <= 14 ? "slide" : "block";
+    boxes[no] = { no, type, shelf: `${"ABCD"[Math.floor((i - 1) / 6)]}-${((i - 1) % 6) + 1}`, cap: type === "slide" ? 100 : 40 };
+  }
+  const items = {};
+  const add = (id, type, box, daysAgo) => {
+    items[id] = { id, type, box, status: "in", loan: null, log: [{ t: iso(new Date(today() - daysAgo * DAY)), a: "รับเข้า", d: `กล่อง ${box}`, src: "โมเดล" }] };
+  };
+  let n = 120;
+  for (const b of Object.values(boxes)) {
+    const fill = Math.floor(b.cap * (b.no === "014" || b.no === "024" ? 0.25 : 0.55 + rnd() * 0.4));
+    for (let k = 0; k < Math.min(fill, b.type === "slide" ? 26 : 12); k++) {
+      n += 1 + Math.floor(rnd() * 3);
+      const c = `68-${String(n).padStart(4, "0")}`;
+      if (b.type === "slide") add(`S${c}-A${1 + (k % 3)}`, "slide", b.no, 20 + Math.floor(rnd() * 200));
+      else add(`B${c}-${"ABC"[k % 3]}`, "block", b.no, 20 + Math.floor(rnd() * 200));
+    }
+  }
+  const people = [["นพ. ตัวอย่าง หนึ่ง", "อายุรกรรม"], ["พญ. ตัวอย่าง สอง", "พยาธิวิทยา"], ["นพ. ตัวอย่าง สาม", "โรงพยาบาลภายนอก"]];
+  const ids = Object.keys(items);
+  [[3, 0, -5], [11, 1, 4], [40, 2, 9], [57, 0, -2], [90, 1, 12]].forEach(([i, p, dueIn]) => {
+    const it = items[ids[i]];
+    const out = new Date(today() - (14 - dueIn) * DAY);
+    it.status = "out";
+    it.loan = { name: people[p][0], dept: people[p][1], reason: "ส่องทบทวน", out: iso(out), due: iso(new Date(today().getTime() + dueIn * DAY)) };
+    it.log.push({ t: it.loan.out, a: "ยืม", d: `${it.loan.name} · ${it.loan.dept}`, src: "สแกน" });
+  });
+  return { boxes, items, returnedToday: [] };
+}
+
+let db;
+try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
+if (!db || !db.items) db = seed();
+const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+
+const boxCount = (no) => Object.values(db.items).filter((i) => i.box === no).length; // out items keep their slot
+const isOverdue = (it) => it.status === "out" && new Date(it.loan.due) < today();
+const daysLate = (it) => Math.round((today() - new Date(it.loan.due)) / DAY);
+
+// ------------------------------------------------------------------ ui helpers
+
+function toast(msg, bad = false) {
+  const el = document.createElement("div");
+  el.className = `toast${bad ? " toast--bad" : ""}`;
+  el.innerHTML = `<span class="toast__dot"></span><span>${esc(msg)}</span>`;
+  $("#toasts").append(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+const loc = (it) => {
+  const b = db.boxes[it.box];
+  return `<span class="loc${it.status === "out" ? " loc--out" : ""}"><small>กล่อง</small><b>${esc(it.box)}</b><small>ชั้น ${esc(b.shelf)}</small></span>`;
+};
+
+function statusPill(it) {
+  if (it.status === "in") return `<span class="pill pill--ok">อยู่ในคลัง</span>`;
+  if (isOverdue(it)) return `<span class="pill pill--bad">เกินกำหนด ${daysLate(it)} วัน</span>`;
+  return `<span class="pill pill--warn">ถูกยืม · คืน ${thDate(it.loan.due)}</span>`;
+}
+
+function segmented(group, onChange) {
+  group.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    $$("button", group).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    onChange && onChange(b);
+  });
+}
+const pressed = (group) => $('button[aria-pressed="true"]', group);
+
+// ------------------------------------------------------------------ router
+
+const PAGES = ["intake", "search", "borrow", "return"];
+function route() {
+  const page = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "search";
+  PAGES.forEach((p) => ($(`#page-${p}`).hidden = p !== page));
+  $$(".nav__link").forEach((a) => a.dataset.page === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  ({ intake: renderIntake, search: renderSearch, borrow: renderBorrow, return: renderReturn })[page]();
+  const focus = { intake: "#intake-id", search: "#q", borrow: "#borrow-id", return: "#return-id" }[page];
+  setTimeout(() => $(focus).focus({ preventScroll: true }), 0);
+  window.scrollTo({ top: 0 });
+}
+window.addEventListener("hashchange", route);
+$("#reset").addEventListener("click", () => {
+  if (!confirm("ล้างข้อมูลที่ทดลองไว้ แล้วกลับไปใช้ข้อมูลตัวอย่างเริ่มต้น?")) return;
+  db = seed(); save(); tray = []; basket = []; route(); toast("รีเซ็ตข้อมูลตัวอย่างแล้ว");
+});
+
+// ------------------------------------------------------------------ intake
+
+let tray = []; // {id, ok, slot}
+let trayKind = "slide";
+
+segmented($('#page-intake .segmented'), (b) => { trayKind = b.dataset.kind; tray = []; renderIntake(); });
+
+function nextCase() {
+  const nums = Object.keys(db.items).map((id) => +id.slice(4, 8));
+  return Math.max(...nums) + 1;
+}
+
+$("#snap").addEventListener("click", () => {
+  const n = trayKind === "slide" ? 12 + Math.floor(Math.random() * 10) : 6 + Math.floor(Math.random() * 6);
+  let c = nextCase();
+  const bad = Math.floor(Math.random() * n); // one unreadable code, like a smudged label
+  tray = [];
+  for (let k = 0; k < n; k++) {
+    const id = trayKind === "slide" ? `S68-${String(c).padStart(4, "0")}-A${1 + (k % 2)}` : `B68-${String(c).padStart(4, "0")}-${"AB"[k % 2]}`;
+    if (k % 2) c++;
+    tray.push({ id: k === bad ? null : id, slot: k });
+  }
+  renderIntake();
+  toast(`โมเดลอ่านได้ ${n - 1} จาก ${n} ชิ้น · 1 ชิ้นอ่านไม่ออก`);
+});
+
+$("#intake-add").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = norm($("#intake-id").value);
+  if (!id) return;
+  if (db.items[id] || tray.some((t) => t.id === id)) { toast(`${id} มีอยู่แล้ว`, true); return; }
+  const gap = tray.find((t) => t.id === null);
+  if (gap) gap.id = id; else tray.push({ id, slot: tray.length });
+  $("#intake-id").value = "";
+  renderIntake();
+});
+
+$("#tray-list").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-del]");
+  if (b) { tray.splice(+b.dataset.del, 1); renderIntake(); }
+});
+
+$("#intake-box").addEventListener("change", renderBoxHint);
+
+function renderBoxHint() {
+  const no = $("#intake-box").value;
+  if (!no) return;
+  const b = db.boxes[no];
+  const ready = tray.filter((t) => t.id).length;
+  const used = boxCount(no);
+  $("#box-fill").style.width = `${Math.min(100, ((used + ready) / b.cap) * 100)}%`;
+  const over = used + ready > b.cap;
+  $("#box-hint").textContent = `ชั้น ${b.shelf} · ใช้ ${used}/${b.cap} ช่อง${ready ? ` → หลังบันทึก ${used + ready}/${b.cap}` : ""}${over ? " · เกินความจุ เลือกกล่องอื่น" : ""}`;
+  $("#box-hint").className = over ? "field__error" : "field__hint";
+  $("#intake-save").disabled = !ready || tray.some((t) => !t.id) || over;
+}
+
+function renderIntake() {
+  const slots = trayKind === "slide" ? 30 : 18;
+  const el = $("#tray");
+  el.className = `bezel__screen tray${trayKind === "block" ? " tray--block" : ""}`;
+  const bySlot = Object.fromEntries(tray.map((t) => [t.slot, t]));
+  el.innerHTML = tray.length
+    ? Array.from({ length: slots }, (_, i) => {
+        const t = bySlot[i];
+        return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}" title="${t ? esc(t.id || "อ่านไม่ออก") : ""}"></span>`;
+      }).join("")
+    : `<span class="tray__empty">วางถาดใต้กล้อง แล้วกด “ถ่ายภาพถาด”</span>`;
+
+  $("#tray-count").textContent = `${tray.length} ชิ้น`;
+  $("#tray-list").innerHTML = tray.length
+    ? tray.map((t, i) => `
+      <div class="data-row">
+        <div class="data-row__body">
+          <div class="data-row__title">${t.id ? `<span class="mono">${esc(t.id)}</span>` : `<span class="badge badge--warn">อ่านไม่ออก</span><span class="micro">พิมพ์ ID ของชิ้นนี้ในช่องด้านบน</span>`}</div>
+          <div class="data-row__meta">${TYPE[trayKind]} · ${t.id ? "อ่านจากภาพ" : "ช่องที่ " + (t.slot + 1)}</div>
+        </div>
+        <button class="icon-btn" type="button" data-del="${i}" aria-label="ลบรายการนี้">✕</button>
+      </div>`).join("")
+    : `<div class="empty">ยังไม่มีรายการ<span class="micro">ถ่ายภาพถาด หรือสแกนทีละชิ้น</span></div>`;
+
+  const opts = Object.values(db.boxes).filter((b) => b.type === trayKind);
+  const ready = tray.filter((t) => t.id).length;
+  const fit = opts.find((b) => boxCount(b.no) + ready <= b.cap);
+  const cur = $("#intake-box").value;
+  $("#intake-box").innerHTML = opts.map((b) => `<option value="${b.no}">กล่อง ${b.no} · ชั้น ${b.shelf} · ว่าง ${b.cap - boxCount(b.no)}</option>`).join("");
+  $("#intake-box").value = opts.some((b) => b.no === cur) && boxCount(cur) + ready <= db.boxes[cur].cap ? cur : (fit || opts[0]).no;
+  renderBoxHint();
+}
+
+$("#intake-save").addEventListener("click", () => {
+  const no = $("#intake-box").value;
+  const t = iso(today());
+  tray.forEach(({ id }) => {
+    db.items[id] = { id, type: trayKind, box: no, status: "in", loan: null, log: [{ t, a: "รับเข้า", d: `กล่อง ${no}`, src: "โมเดล" }] };
+  });
+  save();
+  toast(`บันทึก ${tray.length} ชิ้นเข้ากล่อง ${no} (ชั้น ${db.boxes[no].shelf}) แล้ว`);
+  tray = [];
+  renderIntake();
+});
+
+// ------------------------------------------------------------------ search
+
+let filter = "all";
+let selected = null;
+segmented($("#page-search .row"), (b) => { filter = b.dataset.filter; renderSearch(); });
+$("#q").addEventListener("input", renderSearch);
+$("#results").addEventListener("click", (e) => {
+  const r = e.target.closest("[data-id]");
+  if (r) { selected = r.dataset.id; renderSearch(); }
+});
+
+function renderSearch() {
+  const all = Object.values(db.items);
+  const out = all.filter((i) => i.status === "out");
+  const late = out.filter(isOverdue);
+  $("#stats").innerHTML = [
+    [all.length.toLocaleString("th-TH"), "ชิ้นในระบบ"],
+    [Object.keys(db.boxes).length, "กล่อง"],
+    [out.length, "กำลังถูกยืม"],
+    [late.length, "เกินกำหนดคืน", late.length ? "stat--warn" : ""],
+  ].map(([v, l, c = ""]) => `<div class="stat ${c}"><div class="stat__value">${v}</div><div class="stat__label">${l}</div></div>`).join("");
+
+  const q = norm($("#q").value).replace(/\s+/g, "");
+  let rows = all.filter((i) => !q || i.id.replace(/-/g, "").includes(q.replace(/-/g, "")) || i.box === q.padStart(3, "0"));
+  if (filter === "slide" || filter === "block") rows = rows.filter((i) => i.type === filter);
+  if (filter === "out") rows = rows.filter((i) => i.status === "out");
+  if (filter === "overdue") rows = rows.filter(isOverdue);
+  const shown = rows.slice(0, 40);
+  if (!selected || !db.items[selected]) selected = shown[0] && shown[0].id;
+
+  $("#results").innerHTML = shown.length
+    ? shown.map((it) => `
+      <button type="button" class="data-row data-row--click${it.id === selected ? " data-row--active" : ""}" data-id="${esc(it.id)}">
+        ${loc(it)}
+        <div class="data-row__body">
+          <div class="data-row__title"><span class="mono">${esc(it.id)}</span><span class="badge">${TYPE[it.type]}</span></div>
+          <div class="data-row__meta">${it.status === "out" ? `ยืมโดย ${esc(it.loan.name)} · ${esc(it.loan.dept)}` : `เก็บในกล่อง ${it.box}`}</div>
+        </div>
+        ${statusPill(it)}
+      </button>`).join("") +
+      (rows.length > shown.length ? `<p class="micro">แสดง 40 จาก ${rows.length} รายการ พิมพ์ ID ให้ละเอียดขึ้นเพื่อกรอง</p>` : "")
+    : `<div class="empty">ไม่พบ “${esc($("#q").value)}”<span class="micro">ลองพิมพ์เฉพาะตัวเลข หรือตรวจว่าของชิ้นนี้รับเข้าระบบแล้วหรือยัง</span><a class="btn btn--outline btn--sm" href="#intake">ไปหน้ารับเข้า</a></div>`;
+
+  const it = selected && db.items[selected];
+  $("#detail").innerHTML = it ? `
+    <div class="panel__head"><span class="mono">${esc(it.id)}</span>${statusPill(it)}</div>
+    <div class="panel__body stack">
+      <div class="row">${loc(it)}<p class="body-s">${it.status === "in" ? `เดินไปชั้น <b>${db.boxes[it.box].shelf}</b> เปิดกล่อง <b>${it.box}</b>` : `ช่องในกล่อง ${it.box} ถูกจองไว้รอคืน`}</p></div>
+      ${it.status === "out" ? `<dl class="kv"><dt>ผู้ยืม</dt><dd>${esc(it.loan.name)}</dd><dt>หน่วยงาน</dt><dd>${esc(it.loan.dept)}</dd><dt>เหตุผล</dt><dd>${esc(it.loan.reason)}</dd><dt>ยืมเมื่อ</dt><dd>${thDate(it.loan.out)}</dd><dt>ครบกำหนด</dt><dd>${thDate(it.loan.due)}</dd></dl>` : ""}
+      <div class="row">
+        ${it.status === "in" ? `<a class="btn btn--primary btn--sm" href="#borrow" data-borrow="${esc(it.id)}">ยืมชิ้นนี้</a>` : `<a class="btn btn--outline btn--sm" href="#return" data-return="${esc(it.id)}">รับคืนชิ้นนี้</a>`}
+      </div>
+      <hr class="divider">
+      <h3 class="h4">ประวัติ</h3>
+      <ol class="timeline">${[...it.log].reverse().map((l) => `<li><span><b>${esc(l.a)}</b> · ${esc(l.d)}<br><span class="micro">${thDate(l.t)} · ID จาก${esc(l.src)}</span></span></li>`).join("")}</ol>
+    </div>` : `<div class="panel__body"><p class="body-s">เลือกรายการเพื่อดูรายละเอียด</p></div>`;
+}
+
+$("#detail").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-borrow]");
+  if (b) { basket = [b.dataset.borrow]; }
+  const r = e.target.closest("[data-return]");
+  if (r) pendingReturn = r.dataset.return;
+});
+
+// ------------------------------------------------------------------ borrow
+
+let basket = [];
+segmented($("#b-reason"));
+
+function addToBasket(raw) {
+  const id = norm(raw);
+  const it = db.items[id];
+  let err = "";
+  if (!id) return;
+  if (!it) err = `ไม่พบ ${id} ในระบบ`;
+  else if (it.status === "out") err = `${id} ถูกยืมอยู่ (${it.loan.name}) ยังไม่คืน`;
+  else if (basket.includes(id)) err = `${id} อยู่ในใบหยิบแล้ว`;
+  $("#borrow-err").textContent = err;
+  $("#borrow-id").classList.toggle("input--error", !!err);
+  if (!err) basket.push(id);
+  renderBorrow();
+}
+
+$("#borrow-add").addEventListener("submit", (e) => { e.preventDefault(); addToBasket($("#borrow-id").value); $("#borrow-id").value = ""; });
+$("#borrow-demo").addEventListener("click", () => {
+  const pool = Object.values(db.items).filter((i) => i.status === "in" && !basket.includes(i.id));
+  [0, 7, 31].forEach((k) => pool[k * 3] && basket.push(pool[k * 3].id));
+  $("#borrow-err").textContent = "";
+  $("#borrow-id").classList.remove("input--error");
+  renderBorrow();
+});
+$("#picklist").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-del]");
+  if (b) { basket = basket.filter((x) => x !== b.dataset.del); renderBorrow(); }
+});
+$("#b-name").addEventListener("input", renderBorrow);
+
+function renderBorrow() {
+  if (!$("#b-due").value) $("#b-due").value = iso(new Date(today().getTime() + 14 * DAY));
+  $("#b-due").min = iso(today());
+  $("#basket-count").textContent = `${basket.length} ชิ้น`;
+  const groups = {};
+  basket.forEach((id) => (groups[db.items[id].box] ||= []).push(id));
+  const order = Object.keys(groups).sort((a, b) => db.boxes[a].shelf.localeCompare(db.boxes[b].shelf) || a.localeCompare(b));
+  $("#picklist").innerHTML = basket.length
+    ? `<p class="micro">เรียงตามชั้นและกล่อง หยิบตามลำดับนี้</p>` + order.map((no, i) => `
+      <div class="pick">
+        <div class="pick__head"><span class="badge badge--brand">${i + 1}</span><b>ชั้น ${db.boxes[no].shelf} · กล่อง ${no}</b><span class="micro">${groups[no].length} ชิ้น</span></div>
+        <div class="pick__items">${groups[no].map((id) => `<span class="chip mono">${esc(id)}<button type="button" class="icon-btn" data-del="${esc(id)}" aria-label="เอา ${esc(id)} ออก">✕</button></span>`).join("")}</div>
+      </div>`).join("")
+    : `<div class="empty">ยังไม่มีของในใบหยิบ<span class="micro">สแกน ID ตามที่แพทย์ขอ</span></div>`;
+  $("#borrow-save").disabled = !basket.length || !$("#b-name").value.trim();
+}
+
+$("#borrow-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const loan = { name: $("#b-name").value.trim(), dept: $("#b-dept").value.trim() || "-", reason: pressed($("#b-reason")).textContent, out: iso(today()), due: $("#b-due").value };
+  basket.forEach((id) => {
+    const it = db.items[id];
+    it.status = "out";
+    it.loan = { ...loan };
+    it.log.push({ t: loan.out, a: "ยืม", d: `${loan.name} · ${loan.dept} · ${loan.reason}`, src: "สแกน" });
+  });
+  save();
+  toast(`บันทึกการยืม ${basket.length} ชิ้น ให้ ${loan.name} · คืนภายใน ${thDate(loan.due)}`);
+  basket = [];
+  $("#b-name").value = ""; $("#b-dept").value = "";
+  renderBorrow();
+});
+
+// ------------------------------------------------------------------ return
+
+let pendingReturn = null;
+$("#return-add").addEventListener("submit", (e) => { e.preventDefault(); doReturn($("#return-id").value); $("#return-id").value = ""; });
+$("#out-list").addEventListener("click", (e) => { const b = e.target.closest("[data-ret]"); if (b) doReturn(b.dataset.ret); });
+
+function doReturn(raw) {
+  const id = norm(raw);
+  if (!id) return;
+  const it = db.items[id];
+  const res = $("#return-result");
+  if (!it || it.status !== "out") {
+    res.innerHTML = `<div class="answer answer--bad"><div><p class="h3">${it ? `${esc(id)} ไม่ได้ถูกยืมอยู่` : `ไม่พบ ${esc(id)}`}</p><p class="body-s">${it ? `ของชิ้นนี้อยู่ในกล่อง ${it.box} อยู่แล้ว ตรวจว่าสแกนถูกชิ้นไหม` : "ตรวจ ID อีกครั้ง หรือรับเข้าเป็นของใหม่ที่หน้ารับเข้า"}</p></div></div>`;
+    return;
+  }
+  const late = isOverdue(it) ? daysLate(it) : 0;
+  const b = db.boxes[it.box];
+  it.log.push({ t: iso(today()), a: "คืน", d: `กลับกล่อง ${it.box}${late ? ` · ช้า ${late} วัน` : ""}`, src: "สแกน" });
+  db.returnedToday.unshift({ id, box: it.box, who: it.loan.name, late });
+  it.status = "in"; it.loan = null;
+  save();
+  res.innerHTML = `
+    <div class="answer">
+      <div><p class="eyebrow">ใส่กลับกล่อง</p><div class="answer__box">${it.box}</div></div>
+      <div class="stack stack--tight">
+        <p class="h2">ชั้น ${b.shelf}</p>
+        <p class="body"><span class="mono">${esc(id)}</span> · ${TYPE[it.type]}</p>
+        ${late ? `<span class="pill pill--bad">คืนช้า ${late} วัน</span>` : `<span class="pill pill--ok">คืนตรงเวลา</span>`}
+      </div>
+    </div>`;
+  renderReturn(false);
+}
+
+function renderReturn(clear = true) {
+  if (clear && pendingReturn) { const id = pendingReturn; pendingReturn = null; doReturn(id); return; }
+  if (clear) $("#return-result").innerHTML = "";
+  const out = Object.values(db.items).filter((i) => i.status === "out").sort((a, b) => a.loan.due.localeCompare(b.loan.due));
+  $("#out-count").textContent = `${out.length} ชิ้น`;
+  $("#out-list").innerHTML = out.length ? out.map((it) => `
+    <div class="data-row">
+      ${loc(it)}
+      <div class="data-row__body">
+        <div class="data-row__title"><span class="mono">${esc(it.id)}</span></div>
+        <div class="data-row__meta">${esc(it.loan.name)} · ${esc(it.loan.dept)}</div>
+        <div class="mt-2">${statusPill(it)}</div>
+      </div>
+      <button class="btn btn--outline btn--sm" type="button" data-ret="${esc(it.id)}">คืน</button>
+    </div>`).join("") : `<div class="empty">ไม่มีของค้างคืน</div>`;
+  $("#returned-list").innerHTML = db.returnedToday.length ? db.returnedToday.slice(0, 12).map((r) => `
+    <div class="data-row">
+      <div class="data-row__body"><div class="data-row__title"><span class="mono">${esc(r.id)}</span></div><div class="data-row__meta">${esc(r.who)}${r.late ? ` · ช้า ${r.late} วัน` : ""}</div></div>
+      <span class="badge badge--ok">→ กล่อง ${esc(r.box)}</span>
+    </div>`).join("") : `<div class="empty">ยังไม่มีการคืนในรอบนี้</div>`;
+}
+
+route();
