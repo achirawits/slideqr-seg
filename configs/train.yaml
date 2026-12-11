@@ -1,13 +1,17 @@
 # Shared training / evaluation settings. Every model gets the same data split,
-# the same input size (long side), the same wall-clock budget and the same seed.
-# Override from the CLI: --set train.time_budget_min=90
+# the same input size (long side) and the same seed, and trains until the validation
+# metric stops improving (early stopping). Training time is NOT compared; models are
+# compared on accuracy and inference time.
+# Override from the CLI: --set train.patience=20
 
 seed: 0
 data_root: data/synth_v1          # output of scripts/generate.py
 
 train:
   imgsz: 1280                     # long side of the network input, all models
-  time_budget_min: 60             # wall-clock training budget per model, includes validation
+  epochs: 200                     # upper cap; early stopping normally ends training first
+  patience: 15                    # epochs without validation improvement before stopping
+  min_delta: 0.001                # smaller gains do not count as improvement
   workers: 8
   classes: [code, slide]
 
@@ -36,21 +40,9 @@ models:
     batch: 1
     grad_accum: 8
     lr: 0.0001
-    license: "Apache-2.0 (rfdetr code and RF-DETR-Seg Nano weights; README checked 2026-10-13)"
-
-  # Supplementary experiment, OUTSIDE the equal-time rule: RF-DETR trained until the
-  # validation metric stops improving (the 60-min run only fits 2 epochs).
-  rfdetr_long:
-    family: rfdetr
-    size: smallest
-    batch: 1
-    grad_accum: 8
-    lr: 0.0001
-    epochs: 30                    # cap (~25 min/epoch at 1272 px on an RTX 5070)
-    early_stopping_patience: 5
-    early_stopping_min_delta: 0.001
-    resume: null                  # e.g. runs/train/rfdetr_long/last.ckpt to continue after a pause
-    supplementary: true
+    epochs: 30                    # per-model cap (~25 min/epoch at 1272 px on an RTX 5070)
+    patience: 5
+    resume: null                  # e.g. runs/train/rfdetr/last.ckpt to continue after a pause
     license: "Apache-2.0 (rfdetr code and RF-DETR-Seg Nano weights; README checked 2026-10-13)"
 
 eval:

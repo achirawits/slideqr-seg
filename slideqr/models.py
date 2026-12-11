@@ -166,12 +166,13 @@ class RFDETRPredictor:
 
 # ---------------------------------------------------------------- timing
 
-def time_predict(pred, images, device_sync=None, warmup=3):
-    """Two numbers per image, one image at a time:
+def time_predict(pred, images, device_sync=None, warmup=3, end_to_end=None):
+    """Numbers per image, one image at a time:
     model_s     - pred.infer: pre-processing, forward pass and the model's own
                   post-processing at network resolution (comparable across models)
     pipeline_s  - pred.predict: also full-resolution masks, RLE and contours
-                  (CPU-bound, the same work for every model)"""
+                  (CPU-bound, the same work for every model)
+    e2e_s       - end_to_end(img), if given: photo in, decoded IDs out"""
     def run(fn):
         for im in images[:warmup]:
             fn(im)
@@ -186,8 +187,12 @@ def time_predict(pred, images, device_sync=None, warmup=3):
             t.append(time.perf_counter() - t0)
         return t
     tm, tp = run(pred.infer), run(pred.predict)
-    return dict(model_mean_s=float(np.mean(tm)), model_median_s=float(np.median(tm)),
-                pipeline_mean_s=float(np.mean(tp)), pipeline_median_s=float(np.median(tp)), n=len(images))
+    out = dict(model_mean_s=float(np.mean(tm)), model_median_s=float(np.median(tm)),
+               pipeline_mean_s=float(np.mean(tp)), pipeline_median_s=float(np.median(tp)), n=len(images))
+    if end_to_end:
+        te = run(end_to_end)
+        out.update(e2e_mean_s=float(np.mean(te)), e2e_median_s=float(np.median(te)))
+    return out
 
 
 def save_json(obj, path):

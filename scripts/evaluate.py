@@ -219,20 +219,37 @@ def main():
     print(json.dumps({k: v for k, v in metrics.items() if k != "splits"}, indent=1))
 
 
+def read_ids(pred, ec):
+    """Photo -> decoded IDs, as the application runs it: segment, then per code the
+    4-corner warp, falling back to the axis-aligned crop (the warp_then_crop method)."""
+    def fn(img):
+        ids = []
+        for d in pred.predict(img):
+            if d["cls"] != "code" or d["poly"] is None:
+                continue
+            quad = EV.poly_to_quad(d["poly"])
+            text = EV.decode_quad_warp(img, quad, ec["rectify_px_per_module"]) if quad is not None else None
+            ids.append(text if text is not None else EV.decode_bbox_crop(img, d["poly"], ec["crop_margin_frac"]))
+        return ids
+    return fn
+
+
 def timing(args, cfg, root):
-    """Latency, one image at a time (model alone and full pipeline). Run it on an idle
-    GPU: other programs using the GPU (e.g. games) inflate the numbers."""
+    """Latency, one image at a time (model alone, pipeline, and end to end with decoding).
+    Run it on an idle GPU: other programs using the GPU (e.g. games) inflate the numbers."""
     from pycocotools.coco import COCO
     import torch
     ec = cfg["eval"]
     coco = COCO(str(root / "annotations" / "instances_test.json"))
     ids = sorted(coco.getImgIds())
     imgs = [cv2.imread(str(root / "images" / "test" / coco.imgs[i]["file_name"])) for i in ids[: ec["timing_images_gpu"]]]
-    out = dict(latency_gpu=M.time_predict(make_predictor(args.model, cfg, "cuda", ec["score_thr"], args.train_dir),
-                                          imgs, device_sync=torch.cuda.synchronize))
+    gpu = make_predictor(args.model, cfg, "cuda", ec["score_thr"], args.train_dir)
+    out = dict(latency_gpu=M.time_predict(gpu, imgs, device_sync=torch.cuda.synchronize,
+                                          end_to_end=read_ids(gpu, ec)))
     if not args.skip_cpu_timing:
-        out["latency_cpu"] = M.time_predict(make_predictor(args.model, cfg, "cpu", ec["score_thr"], args.train_dir),
-                                            imgs[: ec["timing_images_cpu"]], warmup=1)
+        cpu = make_predictor(args.model, cfg, "cpu", ec["score_thr"], args.train_dir)
+        out["latency_cpu"] = M.time_predict(cpu, imgs[: ec["timing_images_cpu"]], warmup=1,
+                                            end_to_end=read_ids(cpu, ec))
     return out
 
 

@@ -97,24 +97,25 @@ Each training run also saves the versions it actually used in
   * `predict()` returns `class_id` as the **0-based index into `model.class_names`**,
     not the COCO category id. Mapping it as COCO ids scored slides as codes; evaluation
     now maps through `class_names` and checks the names.
-  * `train()` has no wall-clock limit and rejects unknown Trainer arguments. The
-    budget is enforced with Lightning `max_time` by wrapping
-    `rfdetr.training.build_trainer`; the epoch count for the LR schedule comes from
-    two short pilots (1/40 and 1/20 of the data, outside the budget).
+  * Trained with rfdetr's own `early_stopping` (patience 5, cap 30 epochs; ~25 min
+    per epoch at 1272 px on an RTX 5070). Set `models.rfdetr.resume` to continue a run.
 * **Ultralytics 8.4**: settings are written to `runs/ultralytics_config`
   (`YOLO_CONFIG_DIR`), because `~/.config` was not writable in this WSL setup.
 * **pycocotools**: `COCO.loadRes` adds keys to the result dicts in place, so it gets
   copies when called more than once.
-* **Latency** is reported twice: the model alone (pre-processing, forward pass, the
-  model's own post-processing) and the full pipeline (plus full-resolution masks, RLE,
-  contours). The first version timed only the pipeline, where the CPU-side mask work
-  hid the difference between GPU and CPU.
+* **Latency** is reported three ways: the model alone (pre-processing, forward pass, the
+  model's own post-processing), the pipeline (plus full-resolution masks, RLE,
+  contours), and end to end (photo in, decoded IDs out, with zxing-cpp). End to end is
+  the headline number: it is what the application waits for.
 
 ## Steps 2-3 - training and evaluation
 
 Shared conditions in `configs/train.yaml`: same split, input long side 1280 for every
-model, same wall-clock budget (default 60 min, validation included), seed 0. The
-resolved config and package versions are saved in `runs/train/<model>/`.
+model, seed 0. Every model trains until the validation metric stops improving
+(early stopping: `train.epochs` cap, `train.patience`, `train.min_delta`; a model may
+override them). Training time is not compared: models are compared on accuracy and
+inference time. The resolved config and package versions are saved in
+`runs/train/<model>/`.
 
 ```bash
 bash scripts/run_all.sh                               # all four, one after another
@@ -129,8 +130,9 @@ ways of feeding the decoder: the whole image, an axis-aligned crop of the predic
 mask, and a perspective warp from the predicted 4 corners; read rate and wrong reads
 per ppm bin, with the camera-decision bins 3.5-4.0 ppm (8 MP on the PLA base) and
 4.5-5.0 ppm (12 MP) listed separately; latency on GPU and CPU, parameter count,
-license. How each framework is held to the budget: Ultralytics `time=`, Mask R-CNN a
-time-based loop (cosine LR over the budget), RF-DETR Lightning `max_time` (see above).
+license. How each framework stops: Ultralytics `epochs=` + `patience=`, Mask R-CNN an
+epoch loop with early stopping on val mask AP (cosine LR over the epoch cap), RF-DETR
+its own `early_stopping` (see above).
 
 ## Step 1 - synthetic scenes
 

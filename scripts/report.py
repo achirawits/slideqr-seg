@@ -12,7 +12,7 @@ from slideqr.evaluation import METHODS  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ORDER = ["maskrcnn", "yolo11n", "yolo26n", "rfdetr", "rfdetr_long", "oracle"]  # oracle = ground-truth corners
-DISPLAY = {"rfdetr_long": "rfdetr_long (SUPPLEMENTARY: no time budget)"}
+DISPLAY = {"rfdetr_long": "rfdetr_long (old run, before early stopping became the rule)"}
 LABEL = {"full_image": "full image", "bbox_crop": "axis-aligned crop", "quad_warp": "4-corner warp",
          "warp_then_crop": "warp, then crop if no read"}
 
@@ -31,6 +31,19 @@ def lat(d):
     return f"{d['model_mean_s'] * 1000:.0f} / {d['pipeline_mean_s'] * 1000:.0f}"
 
 
+def e2e(d):
+    return "-" if not d or "e2e_mean_s" not in d else f"{d['e2e_mean_s'] * 1000:.0f}"
+
+
+def train_info(name):
+    """Training length, reported for information only (not compared)."""
+    p = ROOT / "runs" / "train" / name / "train_summary.json"
+    if not p.exists():
+        return "-"
+    s = json.loads(p.read_text(encoding="utf-8"))
+    return f"{s['wall_clock_min']:.0f} min" + (f" (cap {s['epoch_cap']} ep)" if "epoch_cap" in s else "")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="docs/results_synthetic.md")
@@ -44,20 +57,20 @@ def main():
         raise SystemExit("no metrics found under runs/eval")
     L = ["# Model comparison - SYNTHETIC test images only", "",
          "All numbers come from synthetic renders; they are not real-photo results.", "",
-         "* Same split, input long side 1280 (RF-DETR 1272), 60 min wall-clock training budget each, seed 0.",
-         "* RF-DETR-Seg Nano runs ~25 min per epoch at 1272 px, so it got only 2 epochs in the budget; "
-         "its numbers reflect the equal-time rule, not a converged model.",
-         "* **rfdetr_long** is a SUPPLEMENTARY run OUTSIDE the equal-time rule (up to 30 epochs, early "
-         "stopping on validation); compare it with the others only as \"what RF-DETR reaches when trained longer\".",
+         "* Same split, input long side 1280 (RF-DETR 1272), seed 0.",
+         "* Every model trains until the validation metric stops improving (early stopping, see "
+         "configs/train.yaml). Training time is listed for information only and is NOT compared.",
+         "* Models are compared on accuracy and **inference time** (the time to use the model).",
          "* warp, then crop = 4-corner warp first, axis-aligned crop only when the warp gives no read.",
          "* Decoder for all three inputs: zxing-cpp, LocalAverage binarizer with GlobalHistogram fallback.",
          "* **oracle** = ground-truth corners pushed through the same scoring: the ceiling for each ppm bin "
          "(and, in the corner-error column, the floor of the mask -> quad conversion).", ""]
 
     L += ["## Summary", "",
-          "| model | params (M) | license | rig AP50 | rig AP50:95 | handheld AP50 | handheld AP50:95 | "
-          "rig corner err (px, median) | GPU ms/img model / pipeline | CPU ms/img model / pipeline |",
-          "|" + "---|" * 10]
+          "| model | GPU ms/img end-to-end | CPU ms/img end-to-end | GPU ms/img model / pipeline | "
+          "CPU ms/img model / pipeline | rig AP50 | rig AP50:95 | handheld AP50 | handheld AP50:95 | "
+          "rig corner err (px, median) | params (M) | license | training (info only) |",
+          "|" + "---|" * 13]
     for n, m in runs.items():
         if n == "oracle":
             continue
@@ -65,13 +78,16 @@ def main():
         rig, hh = s.get("test", {}), s.get("test_handheld", {})
         ce = next((r["corner_err_px_median"] for r in rig.get("per_bin", []) if r["bin"] == "all"), None)
         L.append("| " + " | ".join([
-            DISPLAY.get(n, n), num(m["params"] / 1e6, "{:.1f}"), m["license"],
+            DISPLAY.get(n, n), e2e(m.get("latency_gpu")), e2e(m.get("latency_cpu")),
+            lat(m.get("latency_gpu")), lat(m.get("latency_cpu")),
             num(rig.get("mask_ap_code", {}).get("AP50"), "{:.3f}"), num(rig.get("mask_ap_code", {}).get("AP50_95"), "{:.3f}"),
             num(hh.get("mask_ap_code", {}).get("AP50"), "{:.3f}"), num(hh.get("mask_ap_code", {}).get("AP50_95"), "{:.3f}"),
-            num(ce), lat(m.get("latency_gpu")), lat(m.get("latency_cpu"))]) + " |")
-    L += ["", "Latency, one image at a time: *model* = pre-processing + forward pass + the model's own "
-          "post-processing at network resolution (comparable across models); *pipeline* = also full-resolution "
-          "masks, RLE and contours (CPU-bound, the same work for every model).", ""]
+            num(ce), num(m["params"] / 1e6, "{:.1f}"), m["license"], train_info(n)]) + " |")
+    L += ["", "Latency, one image at a time: *end-to-end* = photo in, decoded IDs out (segmentation, then "
+          "4-corner warp with crop fallback and zxing-cpp), what the application waits for; *model* = "
+          "pre-processing + forward pass + the model's own post-processing at network resolution (comparable "
+          "across models); *pipeline* = also full-resolution masks, RLE and contours. \"-\" = not measured yet "
+          "(re-run `scripts/evaluate.py --timing-only`).", ""]
 
     for split, mode in [("test", "rig"), ("test_handheld", "handheld")]:
         L += [f"## Camera-decision ppm bins - {mode}", "",

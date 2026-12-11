@@ -1,10 +1,12 @@
 """Train one model under the shared conditions in configs/train.yaml.
 
   python scripts/train.py --model yolo11n
-  python scripts/train.py --model maskrcnn --set train.time_budget_min=90
+  python scripts/train.py --model maskrcnn --set train.patience=20
 
-Same split, same input long side, same wall-clock budget (validation included),
-same seed. The resolved config and environment are saved next to the weights.
+Same split, same input long side, same seed. Every model trains until the
+validation metric stops improving (early stopping, capped at `epochs`); training
+time is recorded but not compared. The resolved config and environment are saved
+next to the weights.
 """
 import argparse
 import json
@@ -49,14 +51,22 @@ def env_info():
     return info
 
 
+def stop_rule(name, cfg):
+    """Epoch cap and early-stopping settings: shared under `train`, a model may override."""
+    mc, tc = cfg["models"][name], cfg["train"]
+    return (int(mc.get("epochs", tc["epochs"])), int(mc.get("patience", tc["patience"])),
+            float(mc.get("min_delta", tc["min_delta"])))
+
+
 # ---------------------------------------------------------------- Ultralytics
 
 def train_ultralytics(name, cfg, out_dir):
     from ultralytics import YOLO
     mc, tc = cfg["models"][name], cfg["train"]
+    epochs, patience, _ = stop_rule(name, cfg)  # Ultralytics has no min_delta
     model = YOLO(mc["weights"])
     model.train(data=str(Path(cfg["data_root"]).resolve() / "data.yaml"), imgsz=tc["imgsz"],
-                epochs=1000, time=tc["time_budget_min"] / 60.0,  # time overrides epochs
+                epochs=epochs, patience=patience,
                 batch=mc["batch"], workers=tc["workers"], seed=cfg["seed"], deterministic=False,
                 project=str(out_dir.parent), name=out_dir.name, exist_ok=True, plots=False, verbose=True)
     best = out_dir / "weights" / "best.pt"
@@ -160,23 +170,18 @@ def train_maskrcnn(name, cfg, out_dir):
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.SGD(params, lr=mc["lr"], momentum=0.9, weight_decay=1e-4)
     scaler = torch.amp.GradScaler("cuda")
-    budget = tc["time_budget_min"] * 60.0
+    epochs, patience, min_delta = stop_rule(name, cfg)
+    total = epochs * len(dl)
     t0 = time.time()
     warm = 500
-    it, epoch, best_ap, log = 0, 0, -1.0, []
+    it, best_ap, stale, log = 0, -1.0, 0, []
     w_best = out_dir / "weights" / "best.pth"
     w_best.parent.mkdir(parents=True, exist_ok=True)
-    done = False
-    while not done:
+    for epoch in range(1, epochs + 1):
         model.train()
-        it_epoch_start = it
         for imgs, tgts in dl:
-            frac = (time.time() - t0) / budget
-            if frac >= 1.0:
-                done = True
-                break
-            # linear warm-up, then cosine decay over the wall-clock budget
-            lr = mc["lr"] * min(1.0, (it + 1) / warm) * 0.5 * (1 + math.cos(math.pi * min(frac, 1.0)))
+            # linear warm-up, then cosine decay over the epoch cap
+            lr = mc["lr"] * min(1.0, (it + 1) / warm) * 0.5 * (1 + math.cos(math.pi * it / total))
             for pg in opt.param_groups:
                 pg["lr"] = lr
             imgs = [i.to(dev, non_blocking=True) for i in imgs]
@@ -190,10 +195,6 @@ def train_maskrcnn(name, cfg, out_dir):
             if it % 50 == 0:
                 print(f"it {it} ep {epoch} loss {loss.item():.4f} lr {lr:.5f} t {time.time() - t0:.0f}s", flush=True)
             it += 1
-        if it == it_epoch_start:
-            break  # budget ran out before this epoch trained anything: nothing new to validate
-        # validation counts against the budget, as it does for the other frameworks
-        epoch += 1
         model.eval()
         pred = MaskRCNNPredictor_.__new__(MaskRCNNPredictor_)
         pred.torch, pred.model, pred.imgsz, pred.device = torch, model, tc["imgsz"], dev
@@ -201,9 +202,13 @@ def train_maskrcnn(name, cfg, out_dir):
         ap = coco_segm_ap(pred.predict, cfg["data_root"], "val")
         log.append(dict(epoch=epoch, iters=it, seconds=time.time() - t0, val_mask_ap_code=ap))
         print(log[-1], flush=True)
+        stale = 0 if ap > best_ap + min_delta else stale + 1
         if ap > best_ap:
             best_ap = ap
             torch.save(model.state_dict(), w_best)
+        if stale >= patience:
+            print(f"early stop: no val AP gain > {min_delta} for {patience} epochs", flush=True)
+            break
     (out_dir / "train_log.json").write_text(json.dumps(log, indent=1), encoding="utf-8")
     return w_best
 
@@ -252,66 +257,23 @@ def rfdetr_dataset(root, name="rfdetr", every=1):
     return out
 
 
-def _rfdetr_max_time(seconds):
-    """Make rfdetr's Lightning Trainer stop at a wall-clock limit (rfdetr's train() does
-    not expose Trainer kwargs, so wrap the builder it imports at call time)."""
-    import datetime
-    import rfdetr.training as rt
-    orig = rt.build_trainer
-
-    def build(tc, mc, **kw):
-        kw.setdefault("max_time", datetime.timedelta(seconds=int(seconds)))
-        return orig(tc, mc, **kw)
-    rt.build_trainer = build
-    return orig
-
-
 def train_rfdetr(name, cfg, out_dir):
-    import rfdetr.training as rt
     mc, tc = cfg["models"][name], cfg["train"]
     Model = rfdetr_class()
     res = rfdetr_resolution(Model, tc["imgsz"])
     print(f"rfdetr: {Model.__name__}, resolution {res}", flush=True)
-    budget = tc["time_budget_min"] * 60.0
+    epochs, patience, min_delta = stop_rule(name, cfg)
     kw = dict(batch_size=mc["batch"], grad_accum_steps=mc["grad_accum"], lr=mc["lr"], seed=cfg["seed"],
               num_workers=tc["workers"])
-    if mc.get("epochs"):
-        # Supplementary run OUTSIDE the equal-time rule: fixed epoch cap, stop when the
-        # validation metric stops improving.
-        resume = mc.get("resume")
-        if resume and not Path(resume).exists():
-            raise FileNotFoundError(f"resume checkpoint {resume} not found")
-        print(f"rfdetr: supplementary run, up to {mc['epochs']} epochs, early stopping "
-              f"patience {mc['early_stopping_patience']} (no time budget)"
-              + (f", resuming from {resume}" if resume else ""), flush=True)
-        Model(resolution=res).train(dataset_dir=str(rfdetr_dataset(cfg["data_root"])), epochs=int(mc["epochs"]),
-                                    output_dir=str(out_dir), early_stopping=True,
-                                    early_stopping_patience=int(mc["early_stopping_patience"]),
-                                    early_stopping_min_delta=float(mc["early_stopping_min_delta"]),
-                                    **({"resume": str(resume)} if resume else {}), **kw)
-        return _rfdetr_checkpoint(out_dir)
-    # The LR schedule follows `epochs`, so estimate how many epochs fit the budget, then let
-    # Lightning's max_time stop the real run exactly at the budget. Two 1-epoch pilots on
-    # 1/40 and 1/20 of train/val (not counted in the budget): time = startup + f * epoch,
-    # so the difference removes rfdetr's fixed start-up cost from the estimate.
-    times = {}
-    for every in (40, 20):
-        pilot = rfdetr_dataset(cfg["data_root"], f"rfdetr_pilot{every}", every)
-        t0 = time.time()
-        Model(resolution=res).train(dataset_dir=str(pilot), epochs=1, output_dir=str(out_dir / f"pilot{every}"), **kw)
-        times[every] = time.time() - t0
-    per_epoch = (times[20] - times[40]) / (1 / 20 - 1 / 40)
-    if per_epoch <= 0:  # noise on tiny data: fall back to the plain scale-up
-        per_epoch = times[20] * 20
-    epochs = max(1, int(budget // per_epoch))
-    print(f"rfdetr: pilots {times[40]:.0f}s / {times[20]:.0f}s -> ~{per_epoch:.0f} s/epoch -> {epochs} epochs, "
-          f"hard stop at {budget / 60:.0f} min", flush=True)
-    ds = rfdetr_dataset(cfg["data_root"])
-    orig = _rfdetr_max_time(budget)
-    try:
-        Model(resolution=res).train(dataset_dir=str(ds), epochs=epochs, output_dir=str(out_dir), **kw)
-    finally:
-        rt.build_trainer = orig
+    resume = mc.get("resume")
+    if resume and not Path(resume).exists():
+        raise FileNotFoundError(f"resume checkpoint {resume} not found")
+    print(f"rfdetr: up to {epochs} epochs, early stopping patience {patience}"
+          + (f", resuming from {resume}" if resume else ""), flush=True)
+    Model(resolution=res).train(dataset_dir=str(rfdetr_dataset(cfg["data_root"])), epochs=epochs,
+                                output_dir=str(out_dir), early_stopping=True,
+                                early_stopping_patience=patience, early_stopping_min_delta=min_delta,
+                                **({"resume": str(resume)} if resume else {}), **kw)
     return _rfdetr_checkpoint(out_dir)
 
 
@@ -341,8 +303,9 @@ def main():
     seed_all(cfg["seed"])
     t0 = time.time()
     weights = TRAINERS[cfg["models"][args.model]["family"]](args.model, cfg, out_dir)
+    epochs, patience, min_delta = stop_rule(args.model, cfg)
     summary = dict(model=args.model, weights=str(weights), wall_clock_min=(time.time() - t0) / 60,
-                   budget_min=cfg["train"]["time_budget_min"], env=env_info())
+                   epoch_cap=epochs, patience=patience, min_delta=min_delta, env=env_info())
     (out_dir / "train_summary.json").write_text(json.dumps(summary, indent=1), encoding="utf-8")
     print(json.dumps(summary, indent=1))
 
