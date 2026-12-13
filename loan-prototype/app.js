@@ -134,6 +134,7 @@ $("#snap").addEventListener("click", () => {
     tray.push({ id: k === bad ? null : id, slot: k });
   }
   renderIntake();
+  $("#intake-id").focus();
   toast(`โมเดลอ่านได้ ${n - 1} จาก ${n} ชิ้น · 1 ชิ้นอ่านไม่ออก`);
 });
 
@@ -165,7 +166,12 @@ function renderBoxHint() {
   const over = used + ready > b.cap;
   $("#box-hint").textContent = `ชั้น ${b.shelf} · ใช้ ${used}/${b.cap} ช่อง${ready ? ` → หลังบันทึก ${used + ready}/${b.cap}` : ""}${over ? " · เกินความจุ เลือกกล่องอื่น" : ""}`;
   $("#box-hint").className = over ? "field__error" : "field__hint";
-  $("#intake-save").disabled = !ready || tray.some((t) => !t.id) || over;
+  const missing = tray.filter((t) => !t.id).length;
+  $("#intake-save").disabled = !ready || missing > 0 || over;
+  // say why the button is locked instead of leaving it silently disabled
+  $("#intake-save").textContent = missing ? `ยังบันทึกไม่ได้: พิมพ์ ID ที่อ่านไม่ออกอีก ${missing} ชิ้น` : "บันทึกเข้าคลัง";
+  const gap = tray.find((t) => !t.id);
+  $("#intake-id").placeholder = gap ? `พิมพ์ ID ของชิ้นที่อ่านไม่ออก (ช่องที่ ${gap.slot + 1}) แล้วกด Enter` : "สแกน / พิมพ์ ID แล้วกด Enter";
 }
 
 function renderIntake() {
