@@ -1,0 +1,137 @@
+/* ==========================================================================
+   HOSPITAL THEME: light clinical skin over Xenon UI.
+   Loaded last. Keeps Xenon's token model, radius tiers, border-first cards
+   and state coverage; swaps the dark gaming palette for a calm light one.
+   Every text/background pair below meets WCAG AA (>= 4.5:1).
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* surfaces */
+  --background: #f3f6f8;
+  --charcoal: #f3f6f8;        /* page canvas (name kept: uikit reads it) */
+  --charcoal-2: #ffffff;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --muted: #eef2f5;
+  --accent: #eef2f5;
+  --border: #d9e1e7;
+  --input: #c3ced6;
+
+  /* text: slate, all AA on #fff and on #f3f6f8 */
+  --foreground: #102a35;
+  --text-1: #102a35;          /* 14.9:1 */
+  --text-2: #33505d;          /* 8.6:1 */
+  --text-3: #4d6672;          /* 6.1:1 */
+  --text-4: #5b717c;          /* 5.1:1, 4.7:1 on canvas */
+  --text-disabled: #8a9aa3;
+
+  /* brand: clinical teal. white on --brand-ink = 5.5:1 */
+  --brand: #0f766e;
+  --brand-ink: #0f766e;
+  --brand-hover: #0b5f59;
+  --brand-text: #0b5f59;      /* teal used as text on white: 7.5:1 */
+  --brand-soft: #e6f4f2;
+  --brand-line: #9fd3cc;
+  --brand-glow: 0 1px 2px rgb(16 42 53 / 0.06);
+  --brand-400: #14b8a6;
+  --brand-700: #0f766e;
+  --ring: #0f766e;
+
+  /* status: darker shades so text stays AA on the soft fills */
+  --ok: #166534;      --ok-soft: #e8f6ed;   --ok-line: #a7dcb9;
+  --warn: #b45309;    --warn-soft: #fdf3e2; --warn-line: #f0cf99;
+  --bad: #b91c1c;     --bad-soft: #fdecec;  --bad-line: #f2b8b8;
+  --info: #0369a1;    --info-soft: #e7f2fa;
+
+  /* elevation: hairline shadows, borders do the work */
+  --shadow-1: 0 1px 2px rgb(16 42 53 / 0.06);
+  --shadow-2: 0 4px 12px -4px rgb(16 42 53 / 0.10);
+  --shadow-3: 0 12px 32px -16px rgb(16 42 53 / 0.18);
+  --inner-top: none;
+  --bezel-color: #e3e9ee;
+
+  --focus-ring: 0 0 0 2px #fff, 0 0 0 4px var(--ring);
+}
+
+/* base */
+body { background: var(--charcoal); }
+::selection { background: #bfe5df; }
+.display { background: none; color: var(--text-1); -webkit-text-fill-color: currentColor; }
+.eyebrow, .text-brand { color: var(--brand-text); }
+
+/* nav: solid white bar, teal underline for the current page */
+.nav--solid .nav__shell { background: rgb(255 255 255 / 0.92); box-shadow: var(--shadow-1); }
+.nav__link:hover { background: var(--muted); }
+.nav__link[aria-current="page"] { background: var(--brand-soft); color: var(--brand-text); font-weight: 700; }
+.mark { background: var(--brand-ink); position: relative; }
+.mark::before, .mark::after { content: ""; position: absolute; background: #fff; border-radius: 1px; }
+.mark::before { left: 9px; top: 5px; width: 4px; height: 12px; }   /* medical cross */
+.mark::after { left: 5px; top: 9px; width: 12px; height: 4px; }
+
+/* surfaces */
+.panel, .stat { box-shadow: var(--shadow-1); }
+.panel__head { background: #f8fafb; }
+.data-row { background: #fff; }
+.data-row:hover { background: #f8fafb; border-color: #c3ced6; }
+.data-row--active { background: var(--brand-soft); border-color: var(--brand-line); }
+.pick { background: #f8fafb; }
+.empty { border-color: #c3ced6; background: #fafcfd; }
+
+/* buttons */
+.btn--outline { --btn-bd: #b4c2cb; --btn-bg: #fff; }
+.btn--outline:hover { --btn-bg: var(--muted); --btn-bd: #93a5b0; }
+.btn--ghost:hover { --btn-bg: var(--muted); }
+.btn--danger { --btn-fg: var(--bad); --btn-bd: var(--bad-line); }
+.icon-btn:hover { background: var(--muted); }
+
+/* form */
+.input { background: #fff; }
+.input:hover { border-color: #93a5b0; }
+.input:focus { background: #fff; box-shadow: 0 0 0 3px rgb(15 118 110 / 0.18); }
+.field__error { color: var(--bad); }
+input[type="date"].input { color-scheme: light; }
+select.input option { background: #fff; }
+.segmented { background: var(--muted); }
+.segmented button:hover:not([aria-pressed="true"]) { background: #fff; }
+.chip { background: #fff; color: var(--text-2); }
+.chip:hover { border-color: #93a5b0; }
+.chip[aria-pressed="true"] { color: var(--brand-text); font-weight: 700; }
+.progress { background: var(--muted); }
+.progress__bar { background: var(--brand-ink); }
+
+/* status badges and pills */
+.badge, .pill { background: #f8fafb; color: var(--text-3); }
+.badge--brand { color: var(--brand-text); background: var(--brand-soft); border-color: var(--brand-line); }
+.badge--ok, .pill--ok { color: var(--ok); background: var(--ok-soft); border-color: var(--ok-line); }
+.badge--warn, .pill--warn { color: var(--warn); background: var(--warn-soft); border-color: var(--warn-line); }
+.badge--bad, .pill--bad { color: var(--bad); background: var(--bad-soft); border-color: var(--bad-line); }
+.stat--warn .stat__value { color: var(--warn); }
+
+/* box locator chip */
+.loc { color: var(--brand-text); }
+.loc small { color: var(--brand-text); opacity: .85; }
+.loc--out { background: var(--muted); color: var(--text-3); }
+.loc--out small { color: var(--text-4); opacity: 1; }
+
+/* tray: a light lab tray instead of a dark camera screen */
+.bezel { border-color: var(--border); box-shadow: var(--shadow-2); }
+.bezel__inner { background: #f8fafb; border-color: var(--border); }
+.tray { background: #e9eef2; }
+.slot { background: rgb(255 255 255 / 0.5); border-color: #d3dce3; }
+.slot--on { background: #fff; border-color: #b4c2cb; }
+.slot--on::after { background: repeating-conic-gradient(#102a35 0 25%, #fff 0 50%) 0 0 / 6px 6px; opacity: .75; }
+.slot--ok { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.slot--bad { border-color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn); }
+
+/* return answer */
+.answer { background: var(--brand-soft); }
+.answer__box { color: var(--brand-text); }
+.answer--bad { border-color: var(--bad-line); }
+
+/* feedback */
+.toast { background: #fff; color: var(--text-1); }
+.alert { background: #f8fafb; }
+.alert--brand { color: var(--brand-text); }
+.timeline li::before { background: var(--brand-ink); }
