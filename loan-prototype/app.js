@@ -113,10 +113,15 @@ $("#reset").addEventListener("click", (e) => {
 
 // ------------------------------------------------------------------ intake
 
-let tray = []; // {id, slot, src}; id null = unreadable, slot -1 = set aside after a save
+let tray = []; // {id, slot, src, pos}; id null = unreadable, slot -1 = set aside after a save
 let trayKind = "slide";
-const where = (t) => (t.slot < 0 ? "ชิ้นที่พักไว้" : `ช่องที่ ${t.slot + 1}`);
+let target = null; // the unreadable item the ID field fills next
+const cols = () => (trayKind === "slide" ? 10 : 6);
+const posOf = (k) => `แถว ${Math.floor(k / cols()) + 1} ช่อง ${(k % cols()) + 1}`;
+const where = (t) => (t.slot < 0 ? `พักไว้จากถาดก่อน · ${t.pos}` : t.pos);
 const parked = () => tray.filter((t) => !t.id).map((t) => ({ ...t, slot: -1 }));
+const gaps = () => tray.filter((t) => !t.id);
+const nextGap = () => (gaps().includes(target) ? target : gaps()[0]);
 
 segmented($('#page-intake .segmented'), (b) => {
   if (tray.some((t) => !t.id)) { // never drop an item still waiting for its ID
@@ -135,16 +140,17 @@ function nextCase() {
 $("#snap").addEventListener("click", () => {
   const n = trayKind === "slide" ? 12 + Math.floor(Math.random() * 10) : 6 + Math.floor(Math.random() * 6);
   let c = nextCase();
-  const bad = Math.floor(Math.random() * n); // one unreadable code, like a smudged label
-  tray = parked();
+  // 1 or 2 unreadable codes, like smudged labels
+  const bad = new Set(Array.from({ length: 1 + (Math.random() < 0.5) }, () => Math.floor(Math.random() * n)));
+  tray = parked(); target = null;
   for (let k = 0; k < n; k++) {
     const id = trayKind === "slide" ? `S68-${String(c).padStart(4, "0")}-A${1 + (k % 2)}` : `B68-${String(c).padStart(4, "0")}-${"AB"[k % 2]}`;
     if (k % 2) c++;
-    tray.push({ id: k === bad ? null : id, slot: k });
+    tray.push({ id: bad.has(k) ? null : id, slot: k, pos: posOf(k) });
   }
   renderIntake();
   $("#intake-id").focus();
-  toast(`โมเดลอ่านได้ ${n - 1} จาก ${n} ชิ้น · 1 ชิ้นอ่านไม่ออก`);
+  toast(`โมเดลอ่านได้ ${n - bad.size} จาก ${n} ชิ้น · ${bad.size} ชิ้นอ่านไม่ออก`);
 });
 
 $("#intake-add").addEventListener("submit", (e) => {
@@ -152,7 +158,8 @@ $("#intake-add").addEventListener("submit", (e) => {
   const id = norm($("#intake-id").value);
   if (!id) return;
   if (db.items[id] || tray.some((t) => t.id === id)) { toast(`${id} มีอยู่แล้ว`, true); return; }
-  const gap = tray.find((t) => t.id === null);
+  const gap = nextGap();
+  target = null;
   if (gap) Object.assign(gap, { id, src: "พิมพ์/สแกนเอง" });
   else tray.push({ id, slot: Math.max(-1, ...tray.map((t) => t.slot)) + 1, src: "พิมพ์/สแกนเอง" });
   $("#intake-id").value = "";
@@ -161,7 +168,9 @@ $("#intake-add").addEventListener("submit", (e) => {
 
 $("#tray-list").addEventListener("click", (e) => {
   const b = e.target.closest("[data-del]");
-  if (b) { tray.splice(+b.dataset.del, 1); renderIntake(); }
+  if (b) { tray.splice(+b.dataset.del, 1); renderIntake(); return; }
+  const pick = e.target.closest("[data-gap]"); // tap an unreadable row to choose which one to fill
+  if (pick) { target = tray[+pick.dataset.gap]; renderIntake(); $("#intake-id").focus(); }
 });
 
 $("#intake-box").addEventListener("change", renderBoxHint);
@@ -181,8 +190,8 @@ function renderBoxHint() {
   $("#intake-save").disabled = !ready || over;
   $("#intake-save").textContent = !ready ? "บันทึกเข้าคลัง"
     : missing ? `บันทึก ${ready} ชิ้น · พักชิ้นที่อ่านไม่ออก ${missing} ชิ้นไว้ก่อน` : `บันทึก ${ready} ชิ้นเข้าคลัง`;
-  const gap = tray.find((t) => !t.id);
-  $("#intake-id").placeholder = gap ? `พิมพ์ ID ของชิ้นที่อ่านไม่ออก (${where(gap)}) แล้วกด Enter` : "สแกน / พิมพ์ ID แล้วกด Enter";
+  const gap = nextGap();
+  $("#intake-id").placeholder = gap ? `พิมพ์ ID ของชิ้นที่ ${gaps().indexOf(gap) + 1} (${where(gap)}) แล้วกด Enter` : "สแกน / พิมพ์ ID แล้วกด Enter";
 }
 
 function renderIntake() {
@@ -190,21 +199,32 @@ function renderIntake() {
   const el = $("#tray");
   el.className = `bezel__screen tray${trayKind === "block" ? " tray--block" : ""}`;
   const bySlot = Object.fromEntries(tray.map((t) => [t.slot, t]));
+  const g = gaps(), cur0 = nextGap();
   el.innerHTML = tray.some((t) => t.slot >= 0)
     ? Array.from({ length: slots }, (_, i) => {
         const t = bySlot[i];
-        return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}" title="${t ? esc(t.id || "อ่านไม่ออก") : ""}"></span>`;
+        const no = t && !t.id ? g.indexOf(t) + 1 : 0; // same number as in the list, so staff can match them
+        return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}${t && t === cur0 ? " slot--focus" : ""}" title="${t ? esc(t.id || `อ่านไม่ออก ${no} · ${t.pos}`) : ""}">${no ? `<b class="slot__no">${no}</b>` : ""}</span>`;
       }).join("")
     : `<span class="tray__empty">วางถาดใต้กล้อง แล้วกด “ถ่ายภาพถาด”</span>`;
 
   $("#tray-count").textContent = `${tray.length} ชิ้น`;
+  // unreadable items first: they are the ones that need a person
+  const order = tray.map((t, i) => [t, i]).sort((a, b) => !b[0].id - !a[0].id);
   $("#tray-list").innerHTML = tray.length
-    ? tray.map((t, i) => `
+    ? order.map(([t, i]) => t.id ? `
       <div class="data-row">
         <div class="data-row__body">
-          <div class="data-row__title">${t.id ? `<span class="mono">${esc(t.id)}</span>` : `<span class="badge badge--warn">${t.slot < 0 ? "รอใส่ ID" : "อ่านไม่ออก"}</span><span class="micro">พิมพ์ ID ของชิ้นนี้ในช่องด้านบน</span>`}</div>
-          <div class="data-row__meta">${TYPE[trayKind]} · ${t.id ? t.src || "อ่านจากภาพ" : where(t)}</div>
+          <div class="data-row__title"><span class="mono">${esc(t.id)}</span></div>
+          <div class="data-row__meta">${TYPE[trayKind]} · ${t.src || "อ่านจากภาพ"}</div>
         </div>
+        <button class="icon-btn" type="button" data-del="${i}" aria-label="ลบรายการนี้">✕</button>
+      </div>` : `
+      <div class="data-row${t === cur0 ? " data-row--active" : ""}">
+        <button class="data-row__body data-row--click gap" type="button" data-gap="${i}" aria-pressed="${t === cur0}">
+          <div class="data-row__title"><span class="badge badge--warn">${t.slot < 0 ? "รอใส่ ID" : "อ่านไม่ออก"} ${g.indexOf(t) + 1}</span><b>${esc(where(t))}</b></div>
+          <div class="data-row__meta">${t === cur0 ? "ช่อง ID ด้านบนจะกรอกให้ชิ้นนี้" : "แตะเพื่อกรอก ID ชิ้นนี้"}</div>
+        </button>
         <button class="icon-btn" type="button" data-del="${i}" aria-label="ลบรายการนี้">✕</button>
       </div>`).join("")
     : `<div class="empty">ยังไม่มีรายการ<span class="micro">ถ่ายภาพถาด หรือสแกนทีละชิ้น</span></div>`;

@@ -135,3 +135,9 @@ select.input option { background: #fff; }
 .alert { background: #f8fafb; }
 .alert--brand { color: var(--brand-text); }
 .timeline li::before { background: var(--brand-ink); }
+
+/* unreadable slot: numbered so staff can match it with the list, current one pulses */
+.slot__no { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--warn); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.slot--focus { outline: 3px solid var(--warn); outline-offset: 2px; z-index: 1; animation: pulse 1.6s var(--ease-standard) infinite; }
+.gap { border: 0; background: none; padding: 0; font: inherit; }
+.gap b { font-size: var(--text-body); }
