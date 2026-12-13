@@ -132,6 +132,16 @@ segmented($('#page-intake .segmented'), (b) => {
   trayKind = b.dataset.kind; tray = []; renderIntake();
 });
 
+// camera frame shared by intake and return: green = read, orange + number = unreadable (numbered like the list)
+function frameSlots(items, slots, unread, focus) {
+  const bySlot = Object.fromEntries(items.map((t) => [t.slot, t]));
+  return Array.from({ length: slots }, (_, i) => {
+    const t = bySlot[i];
+    const no = t && !t.id ? unread.indexOf(t) + 1 : 0;
+    return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}${t && t === focus ? " slot--focus" : ""}" title="${t ? esc(t.id || `อ่านไม่ออก ${no} · ${t.pos}`) : ""}">${no ? `<b class="slot__no">${no}</b>` : ""}</span>`;
+  }).join("");
+}
+
 function nextCase() {
   const nums = Object.keys(db.items).map((id) => +id.slice(4, 8));
   return Math.max(...nums) + 1;
@@ -200,14 +210,9 @@ function renderIntake() {
   const slots = trayKind === "slide" ? 10 : 18;
   const el = $("#tray");
   el.className = `bezel__screen tray${trayKind === "block" ? " tray--block" : ""}`;
-  const bySlot = Object.fromEntries(tray.map((t) => [t.slot, t]));
   const g = gaps(), cur0 = nextGap();
   el.innerHTML = tray.some((t) => t.slot >= 0)
-    ? Array.from({ length: slots }, (_, i) => {
-        const t = bySlot[i];
-        const no = t && !t.id ? g.indexOf(t) + 1 : 0; // same number as in the list, so staff can match them
-        return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}${t && t === cur0 ? " slot--focus" : ""}" title="${t ? esc(t.id || `อ่านไม่ออก ${no} · ${t.pos}`) : ""}">${no ? `<b class="slot__no">${no}</b>` : ""}</span>`;
-      }).join("")
+    ? frameSlots(tray, slots, g, cur0)
     : `<span class="tray__empty">วางถาดใต้กล้อง แล้วกด “ถ่ายภาพถาด”</span>`;
 
   $("#tray-count").textContent = `${tray.length} ชิ้น`;
@@ -398,33 +403,52 @@ function markReturned(it, src) {
   return late;
 }
 
-// one photo of up to 10 returned items: the model reads them, each goes back to its own box
+// one photo of up to 10 returned slides: read ones are returned at once, unreadable ones wait for a scan
+let shot = []; // {id, slot, pos, box, late}; id null = unreadable
+const shotGaps = () => shot.filter((s) => !s.id);
+
 $("#return-snap").addEventListener("click", () => {
   const out = Object.values(db.items).filter((i) => i.status === "out");
-  if (!out.length) { toast("ไม่มีของค้างคืน", true); return; }
+  if (!out.length) { toast("ไม่มีของค้างคืน · ลองยืมของก่อนที่หน้ายืม", true); return; }
   const picked = out.sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * Math.min(10, out.length)));
-  const unread = picked.length > 2 && Math.random() < 0.4 ? picked.pop() : null; // a smudged label sometimes
-  const groups = {};
-  picked.forEach((it) => (groups[it.box] ||= []).push({ id: it.id, late: markReturned(it, "ภาพถ่าย") }));
+  const bad = new Set(Array.from({ length: Math.floor(Math.random() * 3) }, () => Math.floor(Math.random() * picked.length)));
+  shot = picked.map((it, k) => {
+    const pos = `แถว ${Math.floor(k / 5) + 1} ช่อง ${(k % 5) + 1}`;
+    return bad.has(k) ? { id: null, slot: k, pos } : { id: it.id, slot: k, pos, box: it.box, late: markReturned(it, "ภาพถ่าย") };
+  });
   save();
+  renderShot();
+  renderReturn(false);
+  const miss = shotGaps().length;
+  toast(`คืน ${shot.length - miss} ชิ้นจากภาพเดียว${miss ? ` · อ่านไม่ออก ${miss} ชิ้น` : ""}`, miss > 0);
+  if (miss) $("#return-id").focus();
+});
+
+function renderShot() {
+  const g = shotGaps();
+  $("#return-frame").innerHTML = shot.length ? frameSlots(shot, 10, g, g[0]) : `<span class="tray__empty">วางของที่คืนใต้กล้อง แล้วกด “ถ่ายภาพของที่คืน”</span>`;
+  $("#return-id").placeholder = g.length ? `พิมพ์ / สแกน ID ของชิ้นที่ 1 (${g[0].pos})` : "ชิ้นที่กล้องอ่านไม่ออก: สแกน / พิมพ์ ID";
+  if (!shot.length) return;
+  const groups = {};
+  shot.filter((s) => s.id).forEach((s) => (groups[s.box] ||= []).push(s));
+  const done = shot.length - g.length;
   $("#return-result").innerHTML = `
     <div class="panel">
-      <div class="panel__head"><h2 class="h3">คืนแล้ว ${picked.length} ชิ้น · ใส่กลับ ${Object.keys(groups).length} กล่อง</h2>
-        ${unread ? `<span class="badge badge--warn">อ่านไม่ออก 1 ชิ้น</span>` : `<span class="badge badge--ok">อ่านครบ</span>`}</div>
+      <div class="panel__head"><h2 class="h3">คืนแล้ว ${done} ชิ้น · ใส่กลับ ${Object.keys(groups).length} กล่อง</h2>
+        ${g.length ? `<span class="badge badge--warn">อ่านไม่ออก ${g.length} ชิ้น</span>` : `<span class="badge badge--ok">อ่านครบ</span>`}</div>
       <div class="panel__body stack">
-        ${Object.entries(groups).sort(([a], [b]) => a.localeCompare(b)).map(([no, ids]) => `
+        ${g.map((s, i) => `<div class="data-row data-row--active"><div class="data-row__body">
+            <div class="data-row__title"><span class="badge badge--warn">อ่านไม่ออก ${i + 1}</span><b>${esc(s.pos)}</b></div>
+            <div class="data-row__meta">ยังไม่ได้คืน · ${i ? "รอต่อจากชิ้นก่อนหน้า" : "สแกนหรือพิมพ์ ID ชิ้นนี้ในช่องด้านซ้าย"}</div></div></div>`).join("")}
+        ${Object.entries(groups).sort(([a], [b]) => a.localeCompare(b)).map(([no, list]) => `
           <div class="pick">
             <div class="pick__head">${loc({ box: no, status: "in" })}
-              <div class="pick__items">${ids.map((x) => `<span class="chip mono">${esc(x.id)}${x.late ? ` · ช้า ${x.late} วัน` : ""}</span>`).join("")}</div>
+              <div class="pick__items">${list.map((s) => `<span class="chip mono">${esc(s.id)}${s.late ? ` · ช้า ${s.late} วัน` : ""}</span>`).join("")}</div>
             </div>
           </div>`).join("")}
-        ${unread ? `<p class="field__error">มี 1 ชิ้นที่กล้องอ่านฉลากไม่ออก ยังไม่ได้คืน: สแกนหรือพิมพ์ ID ในช่องด้านบน</p>` : ""}
       </div>
     </div>`;
-  renderReturn(false);
-  toast(`คืน ${picked.length} ชิ้นจากภาพเดียว${unread ? " · อ่านไม่ออก 1 ชิ้น" : ""}`, !!unread);
-  if (unread) $("#return-id").focus();
-});
+}
 
 function doReturn(raw) {
   const id = norm(raw);
@@ -438,6 +462,8 @@ function doReturn(raw) {
   const late = markReturned(it, "สแกน");
   const b = db.boxes[it.box];
   save();
+  const gap = shotGaps()[0];
+  if (gap) { Object.assign(gap, { id, box: it.box, late }); renderShot(); renderReturn(false); return; } // fills the unreadable slot in the photo
   res.innerHTML = `
     <div class="answer">
       <div><p class="eyebrow">ใส่กลับกล่อง</p><div class="answer__box">${it.box}</div></div>
@@ -451,8 +477,8 @@ function doReturn(raw) {
 }
 
 function renderReturn(clear = true) {
+  if (clear) { shot = []; renderShot(); $("#return-result").innerHTML = ""; }
   if (clear && pendingReturn) { const id = pendingReturn; pendingReturn = null; doReturn(id); return; }
-  if (clear) $("#return-result").innerHTML = "";
   const out = Object.values(db.items).filter((i) => i.status === "out").sort((a, b) => a.loan.due.localeCompare(b.loan.due));
   $("#out-count").textContent = `${out.length} ชิ้น`;
   $("#out-list").innerHTML = out.length ? out.map((it) => `

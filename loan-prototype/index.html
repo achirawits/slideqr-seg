@@ -178,16 +178,22 @@
       <p class="lead">วางของที่คืนใต้กล้อง (ได้ถึง 10 ชิ้น) ถ่ายครั้งเดียว ระบบบอกว่าแต่ละชิ้นกลับกล่องไหน ชั้นไหน ไม่ต้องกรอกเลขทีละชิ้น</p>
     </div>
 
-    <div class="stack">
-      <button class="btn btn--primary btn--lg" id="return-snap" type="button">ถ่ายภาพของที่คืน (จำลอง)</button>
-      <form class="input-group" id="return-add" autocomplete="off">
-        <label class="sr-only" for="return-id">ID ที่นำมาคืน</label>
-        <input class="input mono" id="return-id" placeholder="ชิ้นที่กล้องอ่านไม่ออก: สแกน / พิมพ์ ID">
-        <button class="btn btn--outline" type="submit">คืน</button>
-      </form>
+    <div class="split">
+      <div class="stack">
+        <div class="bezel">
+          <div class="bezel__inner">
+            <div class="bezel__screen tray" id="return-frame" aria-label="ภาพจากกล้องจำลอง"></div>
+          </div>
+        </div>
+        <button class="btn btn--primary btn--lg" id="return-snap" type="button">ถ่ายภาพของที่คืน (จำลอง)</button>
+        <form class="input-group" id="return-add" autocomplete="off">
+          <label class="sr-only" for="return-id">ID ที่นำมาคืน</label>
+          <input class="input mono" id="return-id" placeholder="ชิ้นที่กล้องอ่านไม่ออก: สแกน / พิมพ์ ID">
+          <button class="btn btn--outline" type="submit">คืน</button>
+        </form>
+      </div>
+      <div id="return-result" aria-live="assertive"></div>
     </div>
-
-    <div id="return-result" class="mt-6" aria-live="assertive"></div>
 
     <div class="split mt-8">
       <div class="panel">
