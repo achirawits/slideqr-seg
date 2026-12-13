@@ -65,7 +65,9 @@ function toast(msg, bad = false) {
   const el = document.createElement("div");
   el.className = `toast${bad ? " toast--bad" : ""}`;
   el.innerHTML = `<span class="toast__dot"></span><span>${esc(msg)}</span>`;
-  $("#toasts").append(el);
+  const host = $("#toasts");
+  while (host.children.length >= 2) host.firstChild.remove(); // never let toasts pile up over the page
+  host.append(el);
   setTimeout(() => el.remove(), 3200);
 }
 
@@ -89,6 +91,8 @@ function segmented(group, onChange) {
   });
 }
 const pressed = (group) => $('button[aria-pressed="true"]', group);
+// focus the ID field for a USB/Bluetooth scanner, but not on touch screens: there it pops the keyboard over the photo
+const deskFocus = (s) => matchMedia("(pointer: fine)").matches && $(s).focus({ preventScroll: true });
 
 // ------------------------------------------------------------------ router
 
@@ -99,7 +103,7 @@ function route() {
   $$(".nav__link").forEach((a) => a.dataset.page === page ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   ({ intake: renderIntake, search: renderSearch, borrow: renderBorrow, return: renderReturn })[page]();
   const focus = { intake: "#intake-id", search: "#q", borrow: "#borrow-id", return: "#return-id" }[page];
-  setTimeout(() => $(focus).focus({ preventScroll: true }), 0);
+  setTimeout(() => deskFocus(focus), 0);
   window.scrollTo({ top: 0 });
 }
 window.addEventListener("hashchange", route);
@@ -164,7 +168,7 @@ $("#snap").addEventListener("click", () => {
     tray.push({ id: bad.has(k) ? null : id, slot: k, pos: posOf(k) });
   }
   renderIntake();
-  $("#intake-id").focus();
+  deskFocus("#intake-id");
   toast(`โมเดลอ่านได้ ${n - bad.size} จาก ${n} ชิ้น${bad.size ? ` · ${bad.size} ชิ้นอ่านไม่ออก` : " ครบทุกชิ้น"}`);
 });
 
@@ -185,7 +189,7 @@ $("#tray-list").addEventListener("click", (e) => {
   const b = e.target.closest("[data-del]");
   if (b) { tray.splice(+b.dataset.del, 1); renderIntake(); return; }
   const pick = e.target.closest("[data-gap]"); // tap an unreadable row to choose which one to fill
-  if (pick) { target = tray[+pick.dataset.gap]; renderIntake(); $("#intake-id").focus(); }
+  if (pick) { target = tray[+pick.dataset.gap]; renderIntake(); $("#intake-id").focus(); } // the user chose to type: open the keyboard
 });
 
 $("#intake-box").addEventListener("change", renderBoxHint);
@@ -357,7 +361,16 @@ function addToBasket(raw) {
 }
 
 // one photo of up to 10 picked items: every readable one goes on the loan
+let snapArmed = 0;
 $("#borrow-snap").addEventListener("click", () => {
+  const left = bGaps().length;
+  // unreadable items are not on the loan yet: a new photo would drop them silently
+  if (left && Date.now() - snapArmed > 4000) {
+    snapArmed = Date.now();
+    toast(`ยังมี ${left} ชิ้นที่อ่านไม่ออกและยังไม่ได้ใส่ ID · กดถ่ายอีกครั้งเพื่อข้ามชิ้นนั้น`, true);
+    return;
+  }
+  snapArmed = 0;
   const pool = Object.values(db.items).filter((i) => i.status === "in" && !basket.includes(i.id)).sort(() => Math.random() - 0.5);
   const n = 1 + Math.floor(Math.random() * 10);
   const picked = pool.slice(0, n);
@@ -375,7 +388,7 @@ $("#borrow-snap").addEventListener("click", () => {
   renderBorrow();
   const miss = bGaps().length, ok = bshot.filter((s) => s.id && !s.err).length;
   toast(`ใส่ใบยืม ${ok} ชิ้นจากภาพเดียว${miss ? ` · อ่านไม่ออก ${miss} ชิ้น` : ""}`, miss > 0 || bshot.some((s) => s.err));
-  if (miss) $("#borrow-id").focus();
+  if (miss) deskFocus("#borrow-id");
 });
 
 $("#borrow-add").addEventListener("submit", (e) => { e.preventDefault(); addToBasket($("#borrow-id").value); $("#borrow-id").value = ""; });
@@ -388,7 +401,11 @@ $("#borrow-demo").addEventListener("click", () => {
 });
 $("#picklist").addEventListener("click", (e) => {
   const b = e.target.closest("[data-del]");
-  if (b) { basket = basket.filter((x) => x !== b.dataset.del); renderBorrow(); }
+  if (b) {
+    basket = basket.filter((x) => x !== b.dataset.del);
+    bshot = bshot.filter((s) => s.id !== b.dataset.del); // the photo stops showing it as on the loan
+    renderBorrow();
+  }
 });
 $("#b-name").addEventListener("input", renderBorrow);
 
@@ -460,7 +477,7 @@ $("#return-snap").addEventListener("click", () => {
   renderReturn(false);
   const miss = shotGaps().length;
   toast(`คืน ${shot.length - miss} ชิ้นจากภาพเดียว${miss ? ` · อ่านไม่ออก ${miss} ชิ้น` : ""}`, miss > 0);
-  if (miss) $("#return-id").focus();
+  if (miss) deskFocus("#return-id");
 });
 
 function renderShot() {
@@ -495,7 +512,9 @@ function doReturn(raw) {
   const it = db.items[id];
   const res = $("#return-result");
   if (!it || it.status !== "out") {
-    res.innerHTML = `<div class="answer answer--bad"><div><p class="h3">${it ? `${esc(id)} ไม่ได้ถูกยืมอยู่` : `ไม่พบ ${esc(id)}`}</p><p class="body-s">${it ? `ของชิ้นนี้อยู่ในกล่อง ${it.box} อยู่แล้ว ตรวจว่าสแกนถูกชิ้นไหม` : "ตรวจ ID อีกครั้ง หรือรับเข้าเป็นของใหม่ที่หน้ารับเข้า"}</p></div></div>`;
+    // keep the photo's box list on screen: it is what the staff is working from
+    if (shot.length) { toast(it ? `${id} ไม่ได้ถูกยืมอยู่ (อยู่ในกล่อง ${it.box}) ตรวจว่าสแกนถูกชิ้นไหม` : `ไม่พบ ${id} ตรวจ ID อีกครั้ง`, true); return; }
+    res.innerHTML =`<div class="answer answer--bad"><div><p class="h3">${it ? `${esc(id)} ไม่ได้ถูกยืมอยู่` : `ไม่พบ ${esc(id)}`}</p><p class="body-s">${it ? `ของชิ้นนี้อยู่ในกล่อง ${it.box} อยู่แล้ว ตรวจว่าสแกนถูกชิ้นไหม` : "ตรวจ ID อีกครั้ง หรือรับเข้าเป็นของใหม่ที่หน้ารับเข้า"}</p></div></div>`;
     return;
   }
   const late = markReturned(it, "สแกน");
