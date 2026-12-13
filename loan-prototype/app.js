@@ -52,7 +52,8 @@ function seed() {
 let db;
 try { db = JSON.parse(localStorage.getItem(KEY)); } catch { db = null; }
 if (!db || !db.items) db = seed();
-const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+// storage can be blocked (sandboxed frame, private mode): keep working in memory
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {} };
 
 const boxCount = (no) => Object.values(db.items).filter((i) => i.box === no).length; // out items keep their slot
 const isOverdue = (it) => it.status === "out" && new Date(it.loan.due) < today();
@@ -102,8 +103,11 @@ function route() {
   window.scrollTo({ top: 0 });
 }
 window.addEventListener("hashchange", route);
-$("#reset").addEventListener("click", () => {
-  if (!confirm("ล้างข้อมูลที่ทดลองไว้ แล้วกลับไปใช้ข้อมูลตัวอย่างเริ่มต้น?")) return;
+// two taps instead of confirm(): dialogs are blocked when the page runs in a sandboxed frame
+let armed = 0;
+$("#reset").addEventListener("click", (e) => {
+  if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = "กดอีกครั้งเพื่อรีเซ็ต"; setTimeout(() => (e.target.textContent = "รีเซ็ตข้อมูล"), 3000); return; }
+  armed = 0; e.target.textContent = "รีเซ็ตข้อมูล";
   db = seed(); save(); tray = []; basket = []; route(); toast("รีเซ็ตข้อมูลตัวอย่างแล้ว");
 });
 
