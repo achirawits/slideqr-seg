@@ -108,7 +108,7 @@ let armed = 0;
 $("#reset").addEventListener("click", (e) => {
   if (Date.now() - armed > 3000) { armed = Date.now(); e.target.textContent = "กดอีกครั้งเพื่อรีเซ็ต"; setTimeout(() => (e.target.textContent = "รีเซ็ตข้อมูล"), 3000); return; }
   armed = 0; e.target.textContent = "รีเซ็ตข้อมูล";
-  db = seed(); save(); tray = []; basket = []; route(); toast("รีเซ็ตข้อมูลตัวอย่างแล้ว");
+  db = seed(); save(); tray = []; basket = []; bshot = []; viaPhoto.clear(); route(); toast("รีเซ็ตข้อมูลตัวอย่างแล้ว");
 });
 
 // ------------------------------------------------------------------ intake
@@ -132,15 +132,18 @@ segmented($('#page-intake .segmented'), (b) => {
   trayKind = b.dataset.kind; tray = []; renderIntake();
 });
 
-// camera frame shared by intake and return: green = read, orange + number = unreadable (numbered like the list)
+// camera frame shared by intake, borrow and return: green = read, orange + number = unreadable
+// (numbered like the list), red = read but cannot be used here (t.err says why)
 function frameSlots(items, slots, unread, focus) {
   const bySlot = Object.fromEntries(items.map((t) => [t.slot, t]));
   return Array.from({ length: slots }, (_, i) => {
     const t = bySlot[i];
     const no = t && !t.id ? unread.indexOf(t) + 1 : 0;
-    return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}${t && t === focus ? " slot--focus" : ""}" title="${t ? esc(t.id || `อ่านไม่ออก ${no} · ${t.pos}`) : ""}">${no ? `<b class="slot__no">${no}</b>` : ""}</span>`;
+    const cls = !t ? "" : ` slot--on ${t.err ? "slot--err" : t.id ? "slot--ok" : "slot--bad"}`;
+    return `<span class="slot${cls}${t && t === focus ? " slot--focus" : ""}" title="${t ? esc(t.err ? `${t.id} · ${t.err}` : t.id || `อ่านไม่ออก ${no} · ${t.pos}`) : ""}">${no ? `<b class="slot__no">${no}</b>` : ""}</span>`;
   }).join("");
 }
+const framePos = (k) => `แถว ${Math.floor(k / 5) + 1} ช่อง ${(k % 5) + 1}`;
 
 function nextCase() {
   const nums = Object.keys(db.items).map((id) => +id.slice(4, 8));
@@ -326,21 +329,54 @@ $("#detail").addEventListener("click", (e) => {
 // ------------------------------------------------------------------ borrow
 
 let basket = [];
+const viaPhoto = new Set(); // basket ids the camera read, for the log
+let bshot = []; // last borrow photo: {id, slot, pos, err}; id null = unreadable
+const bGaps = () => bshot.filter((s) => !s.id);
 segmented($("#b-reason"));
+
+function basketError(id) {
+  const it = db.items[id];
+  if (!it) return `ไม่พบ ${id} ในระบบ`;
+  if (it.status === "out") return `${id} ถูกยืมอยู่ (${it.loan.name}) ยังไม่คืน`;
+  if (basket.includes(id)) return `${id} อยู่ในใบยืมแล้ว`;
+  return "";
+}
 
 function addToBasket(raw) {
   const id = norm(raw);
-  const it = db.items[id];
-  let err = "";
   if (!id) return;
-  if (!it) err = `ไม่พบ ${id} ในระบบ`;
-  else if (it.status === "out") err = `${id} ถูกยืมอยู่ (${it.loan.name}) ยังไม่คืน`;
-  else if (basket.includes(id)) err = `${id} อยู่ในใบหยิบแล้ว`;
+  const err = basketError(id);
   $("#borrow-err").textContent = err;
   $("#borrow-id").classList.toggle("input--error", !!err);
-  if (!err) basket.push(id);
+  if (!err) {
+    basket.push(id);
+    const gap = bGaps()[0]; // a scan after a photo fills its unreadable slot
+    if (gap) gap.id = id;
+  }
   renderBorrow();
 }
+
+// one photo of up to 10 picked items: every readable one goes on the loan
+$("#borrow-snap").addEventListener("click", () => {
+  const pool = Object.values(db.items).filter((i) => i.status === "in" && !basket.includes(i.id)).sort(() => Math.random() - 0.5);
+  const n = 1 + Math.floor(Math.random() * 10);
+  const picked = pool.slice(0, n);
+  // sometimes a slide that is still on loan is mixed in, to show the check
+  const stray = Math.random() < 0.3 && Object.values(db.items).find((i) => i.status === "out");
+  if (stray && picked.length > 1) picked[Math.floor(Math.random() * picked.length)] = stray;
+  const bad = new Set(Array.from({ length: Math.floor(Math.random() * 3) }, () => Math.floor(Math.random() * picked.length)));
+  bshot = picked.map((it, k) => {
+    if (bad.has(k)) return { id: null, slot: k, pos: framePos(k) };
+    const err = basketError(it.id);
+    if (!err) { basket.push(it.id); viaPhoto.add(it.id); }
+    return { id: it.id, slot: k, pos: framePos(k), err };
+  });
+  $("#borrow-err").textContent = bshot.filter((s) => s.err).map((s) => `${s.pos}: ${s.err} · เอาชิ้นนี้ออก`).join(" / ");
+  renderBorrow();
+  const miss = bGaps().length, ok = bshot.filter((s) => s.id && !s.err).length;
+  toast(`ใส่ใบยืม ${ok} ชิ้นจากภาพเดียว${miss ? ` · อ่านไม่ออก ${miss} ชิ้น` : ""}`, miss > 0 || bshot.some((s) => s.err));
+  if (miss) $("#borrow-id").focus();
+});
 
 $("#borrow-add").addEventListener("submit", (e) => { e.preventDefault(); addToBasket($("#borrow-id").value); $("#borrow-id").value = ""; });
 $("#borrow-demo").addEventListener("click", () => {
@@ -360,6 +396,9 @@ function renderBorrow() {
   if (!$("#b-due").value) $("#b-due").value = iso(new Date(today().getTime() + 14 * DAY));
   $("#b-due").min = iso(today());
   $("#basket-count").textContent = `${basket.length} ชิ้น`;
+  const g = bGaps();
+  $("#borrow-frame").innerHTML = bshot.length ? frameSlots(bshot, 10, g, g[0]) : `<span class="tray__empty">วางของที่หยิบมาใต้กล้อง แล้วกด “ถ่ายภาพของที่จะยืม”</span>`;
+  $("#borrow-id").placeholder = g.length ? `ชิ้นที่ 1 อ่านไม่ออก (${g[0].pos}): สแกน / พิมพ์ ID` : "สแกน / พิมพ์ ID แล้วกด Enter";
   const groups = {};
   basket.forEach((id) => (groups[db.items[id].box] ||= []).push(id));
   const order = Object.keys(groups).sort((a, b) => db.boxes[a].shelf.localeCompare(db.boxes[b].shelf) || a.localeCompare(b));
@@ -380,11 +419,11 @@ $("#borrow-form").addEventListener("submit", (e) => {
     const it = db.items[id];
     it.status = "out";
     it.loan = { ...loan };
-    it.log.push({ t: loan.out, a: "ยืม", d: `${loan.name} · ${loan.dept} · ${loan.reason}`, src: "สแกน" });
+    it.log.push({ t: loan.out, a: "ยืม", d: `${loan.name} · ${loan.dept} · ${loan.reason}`, src: viaPhoto.has(id) ? "ภาพถ่าย" : "สแกน" });
   });
   save();
   toast(`บันทึกการยืม ${basket.length} ชิ้น ให้ ${loan.name} · คืนภายใน ${thDate(loan.due)}`);
-  basket = [];
+  basket = []; bshot = []; viaPhoto.clear(); $("#borrow-err").textContent = "";
   $("#b-name").value = ""; $("#b-dept").value = "";
   renderBorrow();
 });
@@ -413,7 +452,7 @@ $("#return-snap").addEventListener("click", () => {
   const picked = out.sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * Math.min(10, out.length)));
   const bad = new Set(Array.from({ length: Math.floor(Math.random() * 3) }, () => Math.floor(Math.random() * picked.length)));
   shot = picked.map((it, k) => {
-    const pos = `แถว ${Math.floor(k / 5) + 1} ช่อง ${(k % 5) + 1}`;
+    const pos = framePos(k);
     return bad.has(k) ? { id: null, slot: k, pos } : { id: it.id, slot: k, pos, box: it.box, late: markReturned(it, "ภาพถ่าย") };
   });
   save();

@@ -118,13 +118,20 @@
     <div class="page__head">
       <p class="eyebrow">ขั้นที่ 2 · ยืมออก</p>
       <h1 class="display">หยิบของให้แพทย์</h1>
-      <p class="lead">สแกน ID ที่แพทย์ขอ ระบบเรียงใบหยิบตามกล่องและชั้น เดินหยิบรอบเดียว แล้วบันทึกผู้ยืมกับวันครบคืน</p>
+      <p class="lead">หยิบของแล้ววางใต้กล้อง (ได้ถึง 10 ชิ้น) ถ่ายครั้งเดียว ระบบใส่ทุกชิ้นลงใบยืม แล้วบันทึกผู้ยืมกับวันครบคืน ถ้ายังไม่ได้หยิบ สแกน ID ที่แพทย์ขอก่อนเพื่อดูว่าต้องไปกล่องไหน</p>
     </div>
 
     <div class="split">
+      <div class="stack">
+      <div class="bezel">
+        <div class="bezel__inner">
+          <div class="bezel__screen tray" id="borrow-frame" aria-label="ภาพจากกล้องจำลอง"></div>
+        </div>
+      </div>
+      <button class="btn btn--primary btn--lg" id="borrow-snap" type="button">ถ่ายภาพของที่จะยืม (จำลอง)</button>
       <div class="panel">
         <div class="panel__head">
-          <h2 class="h3">ใบหยิบของ</h2>
+          <h2 class="h3">ใบยืม / ใบหยิบของ</h2>
           <span class="badge" id="basket-count">0 ชิ้น</span>
         </div>
         <div class="panel__body stack">
@@ -137,6 +144,7 @@
           <div id="picklist"></div>
           <button class="btn btn--ghost btn--sm" id="borrow-demo" type="button">ใส่ตัวอย่าง 3 ชิ้น</button>
         </div>
+      </div>
       </div>
 
       <form class="panel" id="borrow-form">
