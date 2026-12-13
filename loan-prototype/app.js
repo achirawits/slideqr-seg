@@ -113,10 +113,19 @@ $("#reset").addEventListener("click", (e) => {
 
 // ------------------------------------------------------------------ intake
 
-let tray = []; // {id, ok, slot}
+let tray = []; // {id, slot, src}; id null = unreadable, slot -1 = set aside after a save
 let trayKind = "slide";
+const where = (t) => (t.slot < 0 ? "ชิ้นที่พักไว้" : `ช่องที่ ${t.slot + 1}`);
+const parked = () => tray.filter((t) => !t.id).map((t) => ({ ...t, slot: -1 }));
 
-segmented($('#page-intake .segmented'), (b) => { trayKind = b.dataset.kind; tray = []; renderIntake(); });
+segmented($('#page-intake .segmented'), (b) => {
+  if (tray.some((t) => !t.id)) { // never drop an item still waiting for its ID
+    $$("button", b.parentNode).forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.kind === trayKind)));
+    toast("ใส่ ID ชิ้นที่รอไว้ก่อน หรือกด ✕ เอาออก แล้วค่อยเปลี่ยนชนิดถาด", true);
+    return;
+  }
+  trayKind = b.dataset.kind; tray = []; renderIntake();
+});
 
 function nextCase() {
   const nums = Object.keys(db.items).map((id) => +id.slice(4, 8));
@@ -127,7 +136,7 @@ $("#snap").addEventListener("click", () => {
   const n = trayKind === "slide" ? 12 + Math.floor(Math.random() * 10) : 6 + Math.floor(Math.random() * 6);
   let c = nextCase();
   const bad = Math.floor(Math.random() * n); // one unreadable code, like a smudged label
-  tray = [];
+  tray = parked();
   for (let k = 0; k < n; k++) {
     const id = trayKind === "slide" ? `S68-${String(c).padStart(4, "0")}-A${1 + (k % 2)}` : `B68-${String(c).padStart(4, "0")}-${"AB"[k % 2]}`;
     if (k % 2) c++;
@@ -144,7 +153,8 @@ $("#intake-add").addEventListener("submit", (e) => {
   if (!id) return;
   if (db.items[id] || tray.some((t) => t.id === id)) { toast(`${id} มีอยู่แล้ว`, true); return; }
   const gap = tray.find((t) => t.id === null);
-  if (gap) gap.id = id; else tray.push({ id, slot: tray.length });
+  if (gap) Object.assign(gap, { id, src: "พิมพ์/สแกนเอง" });
+  else tray.push({ id, slot: Math.max(-1, ...tray.map((t) => t.slot)) + 1, src: "พิมพ์/สแกนเอง" });
   $("#intake-id").value = "";
   renderIntake();
 });
@@ -167,11 +177,12 @@ function renderBoxHint() {
   $("#box-hint").textContent = `ชั้น ${b.shelf} · ใช้ ${used}/${b.cap} ช่อง${ready ? ` → หลังบันทึก ${used + ready}/${b.cap}` : ""}${over ? " · เกินความจุ เลือกกล่องอื่น" : ""}`;
   $("#box-hint").className = over ? "field__error" : "field__hint";
   const missing = tray.filter((t) => !t.id).length;
-  $("#intake-save").disabled = !ready || missing > 0 || over;
-  // say why the button is locked instead of leaving it silently disabled
-  $("#intake-save").textContent = missing ? `ยังบันทึกไม่ได้: พิมพ์ ID ที่อ่านไม่ออกอีก ${missing} ชิ้น` : "บันทึกเข้าคลัง";
+  // unreadable items never block the readable ones: they stay listed as "รอใส่ ID"
+  $("#intake-save").disabled = !ready || over;
+  $("#intake-save").textContent = !ready ? "บันทึกเข้าคลัง"
+    : missing ? `บันทึก ${ready} ชิ้น · พักชิ้นที่อ่านไม่ออก ${missing} ชิ้นไว้ก่อน` : `บันทึก ${ready} ชิ้นเข้าคลัง`;
   const gap = tray.find((t) => !t.id);
-  $("#intake-id").placeholder = gap ? `พิมพ์ ID ของชิ้นที่อ่านไม่ออก (ช่องที่ ${gap.slot + 1}) แล้วกด Enter` : "สแกน / พิมพ์ ID แล้วกด Enter";
+  $("#intake-id").placeholder = gap ? `พิมพ์ ID ของชิ้นที่อ่านไม่ออก (${where(gap)}) แล้วกด Enter` : "สแกน / พิมพ์ ID แล้วกด Enter";
 }
 
 function renderIntake() {
@@ -179,7 +190,7 @@ function renderIntake() {
   const el = $("#tray");
   el.className = `bezel__screen tray${trayKind === "block" ? " tray--block" : ""}`;
   const bySlot = Object.fromEntries(tray.map((t) => [t.slot, t]));
-  el.innerHTML = tray.length
+  el.innerHTML = tray.some((t) => t.slot >= 0)
     ? Array.from({ length: slots }, (_, i) => {
         const t = bySlot[i];
         return `<span class="slot${t ? ` slot--on ${t.id ? "slot--ok" : "slot--bad"}` : ""}" title="${t ? esc(t.id || "อ่านไม่ออก") : ""}"></span>`;
@@ -191,8 +202,8 @@ function renderIntake() {
     ? tray.map((t, i) => `
       <div class="data-row">
         <div class="data-row__body">
-          <div class="data-row__title">${t.id ? `<span class="mono">${esc(t.id)}</span>` : `<span class="badge badge--warn">อ่านไม่ออก</span><span class="micro">พิมพ์ ID ของชิ้นนี้ในช่องด้านบน</span>`}</div>
-          <div class="data-row__meta">${TYPE[trayKind]} · ${t.id ? "อ่านจากภาพ" : "ช่องที่ " + (t.slot + 1)}</div>
+          <div class="data-row__title">${t.id ? `<span class="mono">${esc(t.id)}</span>` : `<span class="badge badge--warn">${t.slot < 0 ? "รอใส่ ID" : "อ่านไม่ออก"}</span><span class="micro">พิมพ์ ID ของชิ้นนี้ในช่องด้านบน</span>`}</div>
+          <div class="data-row__meta">${TYPE[trayKind]} · ${t.id ? t.src || "อ่านจากภาพ" : where(t)}</div>
         </div>
         <button class="icon-btn" type="button" data-del="${i}" aria-label="ลบรายการนี้">✕</button>
       </div>`).join("")
@@ -210,12 +221,13 @@ function renderIntake() {
 $("#intake-save").addEventListener("click", () => {
   const no = $("#intake-box").value;
   const t = iso(today());
-  tray.forEach(({ id }) => {
-    db.items[id] = { id, type: trayKind, box: no, status: "in", loan: null, log: [{ t, a: "รับเข้า", d: `กล่อง ${no}`, src: "โมเดล" }] };
+  const done = tray.filter((x) => x.id);
+  done.forEach(({ id, src }) => {
+    db.items[id] = { id, type: trayKind, box: no, status: "in", loan: null, log: [{ t, a: "รับเข้า", d: `กล่อง ${no}`, src: src || "โมเดล" }] };
   });
   save();
-  toast(`บันทึก ${tray.length} ชิ้นเข้ากล่อง ${no} (ชั้น ${db.boxes[no].shelf}) แล้ว`);
-  tray = [];
+  tray = parked();
+  toast(`บันทึก ${done.length} ชิ้นเข้ากล่อง ${no} (ชั้น ${db.boxes[no].shelf}) แล้ว${tray.length ? ` · พักไว้ ${tray.length} ชิ้น รอใส่ ID` : ""}`);
   renderIntake();
 });
 
