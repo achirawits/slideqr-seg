@@ -45,6 +45,25 @@ models:
     resume: null                  # e.g. runs/train/rfdetr/last.ckpt to continue after a pause
     license: "Apache-2.0 (rfdetr code and RF-DETR-Seg Nano weights; README checked 2026-10-13)"
 
+  # ---- corner models (scripts/train_corners.py), same stop rule as above
+  # V1: one network gives box + 4 corners directly (YOLO-pose, 4 keypoints per object)
+  v1_pose:
+    family: pose
+    weights: yolo11n-pose.pt
+    batch: 8
+    license: "AGPL-3.0 (Ultralytics) or Ultralytics Enterprise License"
+  # V2: v1_pose boxes -> crop from the FULL-resolution image -> small CNN finds 4 corners
+  v2_twostage:
+    family: twostage
+    stage1: v1_pose
+    crop_px: 128                  # ablation: 96 / 128 / 192
+    margin: 0.25                  # crop side = box side * (1 + 2 * margin)
+    context: 3.0                  # cached window = code size x this (room for jitter)
+    box_jitter: 0.06              # std of each box edge, fraction of code size (simulates stage 1)
+    batch: 128
+    lr: 0.001
+    license: "AGPL-3.0 (stage 1, Ultralytics) + BSD-3-Clause (stage 2, torchvision ResNet-18)"
+
 eval:
   score_thr: 0.5                  # detections used for decoding / corner error
   ap_score_thr: 0.001             # detections kept for COCO AP

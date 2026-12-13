@@ -35,6 +35,13 @@ def make_predictor(name, cfg, device, score_floor, train_dir):
         return M.YoloPredictor(name, w, imgsz, device, score_floor, max_det)
     if fam == "torchvision":
         return M.MaskRCNNPredictor_(w, imgsz, device, score_floor, max_det)
+    if fam in ("pose", "twostage"):
+        from slideqr import corners as K
+        if fam == "pose":
+            return K.PosePredictor(name, w, imgsz, device, score_floor, max_det)
+        mc = cfg["models"][name]
+        s1 = make_predictor(mc["stage1"], cfg, device, score_floor, train_dir)
+        return K.TwoStagePredictor(name, s1, w, mc["crop_px"], mc["margin"], device)
     if fam == "rfdetr":
         sys.path.insert(0, str(ROOT / "scripts"))
         from train import rfdetr_class, rfdetr_resolution
