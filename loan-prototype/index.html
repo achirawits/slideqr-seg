@@ -174,15 +174,18 @@
   <section class="page" id="page-return" hidden>
     <div class="page__head">
       <p class="eyebrow">ขั้นที่ 3 · รับคืน</p>
-      <h1 class="display">สแกนแล้วรู้เลยว่าเก็บกล่องไหน</h1>
-      <p class="lead">ของที่คืนกลับเข้ากล่องเดิมเสมอ ระบบจองช่องไว้ตั้งแต่ตอนยืม ไม่ต้องเปิด Google Sheet หา</p>
+      <h1 class="display">ถ่ายภาพแล้วรู้เลยว่าเก็บกล่องไหน</h1>
+      <p class="lead">วางของที่คืนใต้กล้อง (ได้ถึง 10 ชิ้น) ถ่ายครั้งเดียว ระบบบอกว่าแต่ละชิ้นกลับกล่องไหน ชั้นไหน ไม่ต้องกรอกเลขทีละชิ้น</p>
     </div>
 
-    <form class="input-group" id="return-add" autocomplete="off">
-      <label class="sr-only" for="return-id">ID ที่นำมาคืน</label>
-      <input class="input input--xl mono" id="return-id" placeholder="สแกน / พิมพ์ ID ที่นำมาคืน">
-      <button class="btn btn--primary btn--lg" type="submit">คืน</button>
-    </form>
+    <div class="stack">
+      <button class="btn btn--primary btn--lg" id="return-snap" type="button">ถ่ายภาพของที่คืน (จำลอง)</button>
+      <form class="input-group" id="return-add" autocomplete="off">
+        <label class="sr-only" for="return-id">ID ที่นำมาคืน</label>
+        <input class="input mono" id="return-id" placeholder="ชิ้นที่กล้องอ่านไม่ออก: สแกน / พิมพ์ ID">
+        <button class="btn btn--outline" type="submit">คืน</button>
+      </form>
+    </div>
 
     <div id="return-result" class="mt-6" aria-live="assertive"></div>
 

@@ -116,7 +116,7 @@ $("#reset").addEventListener("click", (e) => {
 let tray = []; // {id, slot, src, pos}; id null = unreadable, slot -1 = set aside after a save
 let trayKind = "slide";
 let target = null; // the unreadable item the ID field fills next
-const cols = () => (trayKind === "slide" ? 10 : 6);
+const cols = () => (trayKind === "slide" ? 5 : 6); // slide frame: 10 slides, 2 rows of 5
 const posOf = (k) => `แถว ${Math.floor(k / cols()) + 1} ช่อง ${(k % cols()) + 1}`;
 const where = (t) => (t.slot < 0 ? `พักไว้จากถาดก่อน · ${t.pos}` : t.pos);
 const parked = () => tray.filter((t) => !t.id).map((t) => ({ ...t, slot: -1 }));
@@ -138,11 +138,13 @@ function nextCase() {
 }
 
 $("#snap").addEventListener("click", () => {
-  const n = trayKind === "slide" ? 12 + Math.floor(Math.random() * 10) : 6 + Math.floor(Math.random() * 6);
+  // the camera frame holds 1-10 slides
+  const n = trayKind === "slide" ? 1 + Math.floor(Math.random() * 10) : 6 + Math.floor(Math.random() * 6);
   let c = nextCase();
-  // 1 or 2 unreadable codes, like smudged labels
-  const bad = new Set(Array.from({ length: 1 + (Math.random() < 0.5) }, () => Math.floor(Math.random() * n)));
-  tray = parked(); target = null;
+  // 0-2 unreadable codes, like smudged labels
+  const bad = new Set(Array.from({ length: Math.floor(Math.random() * 3) }, () => Math.floor(Math.random() * n)));
+  tray = tray.filter((t) => !t.id && t.slot < 0); // a retake replaces this photo; only items parked by a save carry over
+  target = null;
   for (let k = 0; k < n; k++) {
     const id = trayKind === "slide" ? `S68-${String(c).padStart(4, "0")}-A${1 + (k % 2)}` : `B68-${String(c).padStart(4, "0")}-${"AB"[k % 2]}`;
     if (k % 2) c++;
@@ -150,7 +152,7 @@ $("#snap").addEventListener("click", () => {
   }
   renderIntake();
   $("#intake-id").focus();
-  toast(`โมเดลอ่านได้ ${n - bad.size} จาก ${n} ชิ้น · ${bad.size} ชิ้นอ่านไม่ออก`);
+  toast(`โมเดลอ่านได้ ${n - bad.size} จาก ${n} ชิ้น${bad.size ? ` · ${bad.size} ชิ้นอ่านไม่ออก` : " ครบทุกชิ้น"}`);
 });
 
 $("#intake-add").addEventListener("submit", (e) => {
@@ -195,7 +197,7 @@ function renderBoxHint() {
 }
 
 function renderIntake() {
-  const slots = trayKind === "slide" ? 30 : 18;
+  const slots = trayKind === "slide" ? 10 : 18;
   const el = $("#tray");
   el.className = `bezel__screen tray${trayKind === "block" ? " tray--block" : ""}`;
   const bySlot = Object.fromEntries(tray.map((t) => [t.slot, t]));
@@ -388,6 +390,42 @@ let pendingReturn = null;
 $("#return-add").addEventListener("submit", (e) => { e.preventDefault(); doReturn($("#return-id").value); $("#return-id").value = ""; });
 $("#out-list").addEventListener("click", (e) => { const b = e.target.closest("[data-ret]"); if (b) doReturn(b.dataset.ret); });
 
+function markReturned(it, src) {
+  const late = isOverdue(it) ? daysLate(it) : 0;
+  it.log.push({ t: iso(today()), a: "คืน", d: `กลับกล่อง ${it.box}${late ? ` · ช้า ${late} วัน` : ""}`, src });
+  db.returnedToday.unshift({ id: it.id, box: it.box, who: it.loan.name, late });
+  it.status = "in"; it.loan = null;
+  return late;
+}
+
+// one photo of up to 10 returned items: the model reads them, each goes back to its own box
+$("#return-snap").addEventListener("click", () => {
+  const out = Object.values(db.items).filter((i) => i.status === "out");
+  if (!out.length) { toast("ไม่มีของค้างคืน", true); return; }
+  const picked = out.sort(() => Math.random() - 0.5).slice(0, 1 + Math.floor(Math.random() * Math.min(10, out.length)));
+  const unread = picked.length > 2 && Math.random() < 0.4 ? picked.pop() : null; // a smudged label sometimes
+  const groups = {};
+  picked.forEach((it) => (groups[it.box] ||= []).push({ id: it.id, late: markReturned(it, "ภาพถ่าย") }));
+  save();
+  $("#return-result").innerHTML = `
+    <div class="panel">
+      <div class="panel__head"><h2 class="h3">คืนแล้ว ${picked.length} ชิ้น · ใส่กลับ ${Object.keys(groups).length} กล่อง</h2>
+        ${unread ? `<span class="badge badge--warn">อ่านไม่ออก 1 ชิ้น</span>` : `<span class="badge badge--ok">อ่านครบ</span>`}</div>
+      <div class="panel__body stack">
+        ${Object.entries(groups).sort(([a], [b]) => a.localeCompare(b)).map(([no, ids]) => `
+          <div class="pick">
+            <div class="pick__head">${loc({ box: no, status: "in" })}
+              <div class="pick__items">${ids.map((x) => `<span class="chip mono">${esc(x.id)}${x.late ? ` · ช้า ${x.late} วัน` : ""}</span>`).join("")}</div>
+            </div>
+          </div>`).join("")}
+        ${unread ? `<p class="field__error">มี 1 ชิ้นที่กล้องอ่านฉลากไม่ออก ยังไม่ได้คืน: สแกนหรือพิมพ์ ID ในช่องด้านบน</p>` : ""}
+      </div>
+    </div>`;
+  renderReturn(false);
+  toast(`คืน ${picked.length} ชิ้นจากภาพเดียว${unread ? " · อ่านไม่ออก 1 ชิ้น" : ""}`, !!unread);
+  if (unread) $("#return-id").focus();
+});
+
 function doReturn(raw) {
   const id = norm(raw);
   if (!id) return;
@@ -397,11 +435,8 @@ function doReturn(raw) {
     res.innerHTML = `<div class="answer answer--bad"><div><p class="h3">${it ? `${esc(id)} ไม่ได้ถูกยืมอยู่` : `ไม่พบ ${esc(id)}`}</p><p class="body-s">${it ? `ของชิ้นนี้อยู่ในกล่อง ${it.box} อยู่แล้ว ตรวจว่าสแกนถูกชิ้นไหม` : "ตรวจ ID อีกครั้ง หรือรับเข้าเป็นของใหม่ที่หน้ารับเข้า"}</p></div></div>`;
     return;
   }
-  const late = isOverdue(it) ? daysLate(it) : 0;
+  const late = markReturned(it, "สแกน");
   const b = db.boxes[it.box];
-  it.log.push({ t: iso(today()), a: "คืน", d: `กลับกล่อง ${it.box}${late ? ` · ช้า ${late} วัน` : ""}`, src: "สแกน" });
-  db.returnedToday.unshift({ id, box: it.box, who: it.loan.name, late });
-  it.status = "in"; it.loan = null;
   save();
   res.innerHTML = `
     <div class="answer">
