@@ -26,3 +26,11 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 .claude/
+
+# Real archive records (surgical numbers, staff and doctor names) and the app database: never commit.
+*.xlsx
+*.xls
+*.csv
+*.db
+*.sqlite
+*.sqlite3
