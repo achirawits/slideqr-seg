@@ -1,3 +1,8 @@
 data/
 __pycache__/
 .pytest_cache/
+
+# Cloudflare tunnel credentials: never commit
+*.cloudflared/
+cert.pem
+deploy/*.json

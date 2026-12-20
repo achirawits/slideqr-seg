@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import tempfile
+import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -16,17 +17,20 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import auth, db, importer
+from . import auth, db, importer, reader
 from .ids import expand_blocks, parse_cases
 
 STATIC = Path(__file__).parent / "static"
 COOKIE = "sq_session"
 MAX_UPLOAD = 40 * 1024 * 1024
+MAX_PHOTO = 20 * 1024 * 1024
 DEFAULT_LOAN_DAYS = 14
 
 @contextlib.asynccontextmanager
 async def lifespan(_app):
     db.connect(init=True).close()
+    if os.environ.get("ARCHIVE_MODEL"):  # load the corner model now (~10 s), not on the archivist's first photo
+        threading.Thread(target=reader.status, daemon=True).start()
     yield
 
 
@@ -37,15 +41,19 @@ app = FastAPI(title="SlideQR Archive", docs_url=None, redoc_url=None, openapi_ur
 async def security_headers(request: Request, call_next):
     resp = await call_next(request)
     resp.headers["Content-Security-Policy"] = (
-        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
         "font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     )
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+    if request.url.scheme == "https":  # behind Cloudflare: browsers must never fall back to plain http
+        resp.headers["Strict-Transport-Security"] = "max-age=31536000"
     if request.url.path.startswith("/api/"):
         resp.headers["Cache-Control"] = "no-store"
+    else:  # page and scripts: always ask the server (a cheap 304 when unchanged), so an update reaches everyone at once
+        resp.headers["Cache-Control"] = "no-cache"
     return resp
 
 
@@ -69,6 +77,8 @@ class Ctx:
 
 
 def _client_ip(request: Request) -> str:
+    # Behind Cloudflare Tunnel every request arrives from 127.0.0.1. `manage serve` starts uvicorn with
+    # proxy headers trusted from 127.0.0.1 only, so this is the visitor's real address, not cloudflared's.
     return request.client.host if request.client else "?"
 
 
@@ -151,7 +161,7 @@ def search(q: str, ctx: Ctx = Depends(current)):
         hits = found
     else:
         digits = "".join(ch for ch in q if ch.isdigit())
-        if len(digits) < 3:
+        if not 3 <= len(digits) <= 9:  # a scanned shop barcode (13 digits) is no case number and would overflow SQLite
             return {"results": []}
         hits = [r[0] for r in ctx.conn.execute(
             "SELECT DISTINCT case_no FROM holdings WHERE CAST(substr(case_no, instr(case_no, '-') + 1) AS INTEGER) = ? "
@@ -215,9 +225,14 @@ def me(ctx: Ctx = Depends(current)):
     return _me(ctx.user, ctx.user["csrf"])
 
 
-@app.get("/api/setup/{token}")
-def setup_info(token: str, conn=Depends(conn_dep)):
-    u = auth.setup_link_user(conn, token)
+class TokenIn(BaseModel):
+    token: str = Field(max_length=100)
+
+
+@app.post("/api/setup/check")
+def setup_info(body: TokenIn, conn=Depends(conn_dep)):
+    """POST, not GET: a token in the URL path would be written to server and Cloudflare logs."""
+    u = auth.setup_link_user(conn, body.token)
     if not u:
         raise HTTPException(404, "ลิงก์นี้ใช้ไม่ได้แล้ว ขอลิงก์ใหม่จากเจ้าหน้าที่ห้องคลัง")
     return {"name": u["display_name"], "username": u["username"]}
@@ -248,17 +263,60 @@ class PwIn(BaseModel):
 
 @app.post("/api/password")
 def change_password(body: PwIn, request: Request, ctx: Ctx = Depends(current)):
+    """Needs the current password, so a phone left logged in cannot be used to take the account over."""
+    ip = _client_ip(request)
+    if auth.name_locked(ctx.user["username"], ip):
+        raise HTTPException(429, "ใส่รหัสผ่านเดิมผิดหลายครั้ง ลองใหม่ในอีก 15 นาที")
     if not auth.verify_pw(body.old, ctx.user["pw_hash"]):
+        auth.note_fail(ctx.user["username"], ip)
         raise HTTPException(400, "รหัสผ่านเดิมไม่ถูกต้อง")
+    if body.new == body.old:
+        raise HTTPException(400, "รหัสผ่านใหม่ต้องไม่ซ้ำรหัสเดิม")
     problem = auth.pw_problem(body.new, ctx.user["username"])
     if problem:
         raise HTTPException(400, problem)
-    auth.set_password(ctx.conn, ctx.user["id"], body.new)
+    auth.set_password(ctx.conn, ctx.user["id"], body.new)  # also signs out every other device
     db.audit(ctx.conn, ctx.user["id"], "password_changed")
     token, csrf = auth.create_session(ctx.conn, ctx.user)
     resp = JSONResponse(_me(ctx.user, csrf))
     _set_cookie(request, resp, token, auth.SESSION_HOURS[ctx.user["role"]])
     return resp
+
+
+@app.post("/api/logout-all")
+def logout_all(ctx: Ctx = Depends(current)):
+    """Lost phone or shared computer: end every session of this account, this one included."""
+    auth.end_all_sessions(ctx.conn, ctx.user["id"])
+    db.audit(ctx.conn, ctx.user["id"], "logout_all")
+    resp = JSONResponse({"ok": True})
+    resp.delete_cookie(COOKIE, path="/")
+    return resp
+
+
+@app.get("/api/health")
+def health(conn=Depends(conn_dep)):
+    """For uptime checks: says the app and the database answer. No data, no login."""
+    conn.execute("SELECT 1").fetchone()
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- reading labels from a photo
+
+@app.post("/api/read")
+def read_photo(file: UploadFile = File(...), ctx: Ctx = Depends(staff)):
+    """One photo of 1-10 slides or blocks -> every case number on it, with where it is in the photo.
+    The photo stays in memory only: it can show patient numbers, so it is never saved."""
+    data = file.file.read(MAX_PHOTO + 1)
+    if len(data) > MAX_PHOTO:
+        raise HTTPException(413, "รูปใหญ่เกิน 20 MB")
+    img = reader.decode_image(data)
+    if img is None:
+        raise HTTPException(400, "เปิดรูปนี้ไม่ได้ ใช้ไฟล์ JPG หรือ PNG")
+    out = reader.read(img)
+    for c in out["codes"]:
+        c["case"] = case_info(ctx.conn, c["case_no"], True) if c["case_no"] else None
+    db.audit(ctx.conn, ctx.user["id"], "photo_read", f"{len(out['codes'])} อ่านได้, {len(out['unread'])} อ่านไม่ได้")
+    return out
 
 
 # ---------------------------------------------------------------- requests (doctors)

@@ -87,7 +87,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 28px 20px 80px; }
   .split, .split--wide { grid-template-columns: 1fr; }
   .sticky { position: static; }
   .gsearch { display: none; }
-  .who__name { display: none; }
+  .who__name { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
   .top__in { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
   .nav { order: 3; flex-basis: 100%; }
   main { padding: 20px 14px 72px; }
@@ -271,3 +271,24 @@ h1.mono { font-size: clamp(26px, 3.6vw, 36px); }
 .table-wrap table { min-width: 560px; }
 .table-wrap td:first-child { min-width: 150px; }
 .nav { min-width: 0; } /* flex items default to their content width: without this the menu widens the page on phones */
+
+/* ---------- account link, photo reading */
+a.who__name { text-decoration: none; border-bottom: 1px dashed var(--line-strong); }
+a.who__name:hover, a.who__name:focus-visible { color: var(--brand-text); border-bottom-color: var(--brand); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.btn--photo { cursor: pointer; border-color: var(--brand-line); color: var(--brand-text); background: var(--brand-soft); }
+.btn--photo:focus-within { outline: 3px solid var(--brand-line); outline-offset: 2px; }
+.grow { flex: 1 1 220px; min-width: 0; }
+.shot { position: relative; border-radius: var(--r-m); overflow: hidden; border: 1px solid var(--line); background: var(--muted); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.shot polygon { stroke-width: 3; vector-effect: non-scaling-stroke; }
+.shot polygon.ok { fill: rgba(22, 101, 52, .18); stroke: #22c55e; }
+.shot polygon.warn { fill: rgba(154, 74, 6, .18); stroke: #f59e0b; }
+.shot polygon.bad { fill: rgba(185, 28, 28, .22); stroke: #ef4444; }
+.shot text { font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.shot text.ok { fill: var(--ok); } .shot text.warn { fill: var(--warn); } .shot text.bad { fill: var(--bad); }
+.pickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: var(--tap); padding: 6px 0; border-bottom: 1px solid var(--line); }
+.pickrow input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--brand); }
+.num { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--r-full); background: var(--ok-soft); color: var(--ok); font-weight: 700; font-size: 13px; }
+.num--bad { background: var(--bad-soft); color: var(--bad); }

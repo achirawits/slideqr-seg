@@ -86,7 +86,7 @@ function shell(page) {
     <a class="brand" href="#"><span class="brand__mark" aria-hidden="true"></span>SlideQR Archive</a>
     <nav class="nav" aria-label="เมนูหลัก">${nav}</nav>
     <form class="gsearch" id="gsearch" role="search"><input id="gq" type="search" placeholder="ค้นเลข Surgical / สแกน" aria-label="ค้นหาเลข Surgical" autocomplete="off"><span class="kbd">/</span></form>
-    <div class="who"><span class="who__name">${esc(ME.name)}</span><span class="role">${ME.role === "archivist" ? "ห้องคลัง" : "ผู้ยืม"}</span>
+    <div class="who"><a class="who__name" href="#account" title="บัญชีของฉัน / เปลี่ยนรหัสผ่าน">${esc(ME.name)}</a><span class="role">${ME.role === "archivist" ? "ห้องคลัง" : "ผู้ยืม"}</span>
       <button class="btn btn--ghost" id="logout" type="button">ออก</button></div>
   </div></header>
   <main id="view"></main>`;
@@ -109,8 +109,8 @@ async function route() {
     try { ME = await api("/me"); } catch { return pageLogin(); }
   }
   const pages = ME.role === "archivist"
-    ? { today: pageToday, search: pageSearch, case: pageCase, return: pageReturn, loans: pageLoans, intake: pageIntake, import: pageImport, people: pagePeople }
-    : { request: pageRequest, mine: pageMine, search: pageSearch, case: pageCase };
+    ? { today: pageToday, search: pageSearch, case: pageCase, return: pageReturn, loans: pageLoans, intake: pageIntake, import: pageImport, people: pagePeople, account: pageAccount }
+    : { request: pageRequest, mine: pageMine, search: pageSearch, case: pageCase, account: pageAccount };
   const fn = pages[page] || pages[ME.role === "archivist" ? "today" : "request"];
   const name = Object.keys(pages).find((k) => pages[k] === fn);
   const view = shell(name === "case" ? "search" : name);
@@ -144,7 +144,7 @@ function pageLogin() {
 
 async function pageSetup(token) {
   let info;
-  try { info = await api("/setup/" + encodeURIComponent(token)); } catch (err) {
+  try { info = await api("/setup/check", { method: "POST", body: { token } }); } catch (err) {
     app.innerHTML = `<div class="auth"><div class="auth__card"><h1>ลิงก์ใช้ไม่ได้</h1><p>${esc(err.message)}</p><a class="btn" href="#">ไปหน้าเข้าสู่ระบบ</a></div></div>`;
     return;
   }
@@ -171,6 +171,66 @@ async function pageSetup(token) {
       ME = null; pageLogin();
     } catch (err) { e.textContent = err.message; e.classList.remove("hide"); }
   });
+}
+
+// ------------------------------------------------------------------ my account: change password, sign out everywhere
+async function pageAccount(view) {
+  view.innerHTML = `
+  <div class="head"><div><h1>บัญชีของฉัน</h1><p>${esc(ME.name)} · ชื่อผู้ใช้ <b class="mono">${esc(ME.username)}</b></p></div></div>
+  <div class="split">
+    <form class="card fields" id="pwf">
+      <h3>เปลี่ยนรหัสผ่าน</h3>
+      <input type="text" name="username" value="${esc(ME.username)}" autocomplete="username" class="hide" readonly>
+      <label>รหัสผ่านปัจจุบัน<input name="old" type="password" autocomplete="current-password" required></label>
+      <label>รหัสผ่านใหม่ <span class="hint">อย่างน้อย 10 ตัวอักษร ใช้เป็นประโยคสั้นๆ ก็ได้</span><input name="pw" type="password" autocomplete="new-password" minlength="10" required></label>
+      <label>พิมพ์รหัสใหม่อีกครั้ง<input name="pw2" type="password" autocomplete="new-password" required></label>
+      <div class="notice notice--bad hide" id="err"></div>
+      <button class="btn btn--primary">บันทึกรหัสผ่านใหม่</button>
+      <p class="small">เปลี่ยนแล้ว เครื่องอื่นที่เคยเข้าสู่ระบบไว้จะถูกออกจากระบบทันที เครื่องนี้ยังใช้ต่อได้</p>
+    </form>
+    <div class="card stack">
+      <h3>ออกจากระบบทุกเครื่อง</h3>
+      <p class="small">ใช้เมื่อทำมือถือหาย หรือลืมออกจากระบบบนคอมพิวเตอร์ส่วนกลาง ทุกเครื่องรวมเครื่องนี้ต้องเข้าสู่ระบบใหม่</p>
+      <button class="btn" id="outall" type="button">ออกจากระบบทุกเครื่อง</button>
+      <p class="small">ลืมรหัสผ่าน: ${ME.role === "archivist" ? "ผู้ดูแลระบบออกลิงก์ตั้งรหัสใหม่ได้ด้วยคำสั่ง <span class=\"mono\">python -m app.manage link " + esc(ME.username) + "</span>" : "ขอลิงก์ตั้งรหัสใหม่จากเจ้าหน้าที่ห้องคลัง"}</p>
+    </div>
+  </div>`;
+  const f = $("#pwf"), e = $("#err");
+  f.onsubmit = guard(async () => {
+    e.classList.add("hide");
+    if (f.pw.value !== f.pw2.value) { e.textContent = "รหัสผ่านใหม่สองช่องไม่ตรงกัน"; e.classList.remove("hide"); return; }
+    try {
+      ME = await api("/password", { method: "POST", body: { old: f.old.value, new: f.pw.value } });
+      f.reset(); toast("เปลี่ยนรหัสผ่านแล้ว");
+    } catch (err) { e.textContent = err.message; e.classList.remove("hide"); }
+  });
+  $("#outall").onclick = guard(async () => {
+    if (!confirm("ออกจากระบบทุกเครื่อง รวมเครื่องนี้ด้วย?")) return;
+    await api("/logout-all", { method: "POST" }); ME = null; location.hash = ""; route();
+  });
+}
+
+// ------------------------------------------------------------------ reading labels from one photo (archivist)
+let shotUrl = null;
+const photoButton = (id, text) => `<label class="btn btn--photo"><input type="file" id="${id}" accept="image/*" capture="environment" class="visually-hidden">${text}</label>`;
+
+async function readPhoto(file, host) {
+  if (shotUrl) URL.revokeObjectURL(shotUrl);
+  shotUrl = URL.createObjectURL(file);
+  host.innerHTML = `<div class="empty"><span class="spin"></span>กำลังอ่านรหัสในรูป…</div>`;
+  const fd = new FormData(); fd.append("file", file);
+  const r = await api("/read", { method: "POST", form: fd });
+  const fs = Math.max(14, Math.round(r.width / 45));
+  const poly = (q, cls, label) => {
+    const pts = q.map((p) => p.join(",")).join(" ");
+    const [x, y] = q[0];
+    return `<polygon class="${cls}" points="${pts}"></polygon><text class="${cls}" x="${x}" y="${y - fs * 0.3}" font-size="${fs}">${esc(label)}</text>`;
+  };
+  host.innerHTML = `<div class="shot"><img alt="รูปที่ถ่าย" src="${shotUrl}"><svg viewBox="0 0 ${r.width} ${r.height}" preserveAspectRatio="none" aria-hidden="true">
+    ${r.codes.map((c, i) => poly(c.quad, c.case_no ? "ok" : "warn", String(i + 1))).join("")}${r.unread.map((u) => poly(u.quad, "bad", "?" + u.n)).join("")}</svg></div>
+    <p class="small">${r.codes.length ? `อ่านได้ ${r.codes.length} ชิ้น` : "อ่านรหัสไม่ได้เลย"}${r.unread.length ? ` · อ่านไม่ออก ${r.unread.length} ชิ้น (กรอบแดง) สแกนหรือพิมพ์เลขให้ด้านล่าง` : ""}
+    ${r.engine.model ? "" : " · ถ้าในรูปมีมากกว่านี้ ให้สแกนชิ้นที่เหลือทีละชิ้น"}</p>`;
+  return r;
 }
 
 // ------------------------------------------------------------------ borrower: request
@@ -268,7 +328,8 @@ async function pageMine(view) {
 async function pageSearch(view, q = "") {
   view.innerHTML = `
   <div class="head"><div><h1>ค้นหาเคส</h1><p>พิมพ์หรือสแกนเลข Surgical เต็ม (S67-05678) หรือแค่ตัวเลข (5678)${ME.role === "archivist" ? " หรือเลขโรงพยาบาลต้นทาง" : ""}</p></div></div>
-  <form class="card" id="sf"><input class="scan" name="q" value="${esc(q)}" placeholder="S67-05678" autocomplete="off" spellcheck="false" aria-label="เลข Surgical"></form>
+  <form class="card ${ME.role === "archivist" ? "row row--between" : ""}" id="sf"><input class="scan grow" name="q" value="${esc(q)}" placeholder="S67-05678" autocomplete="off" spellcheck="false" aria-label="เลข Surgical">${ME.role === "archivist" ? photoButton("sphoto", "ค้นจากรูป") : ""}</form>
+  <div id="shot" class="mt-16"></div>
   <div id="res" class="card card--flush mt-16"></div>`;
   const f = $("#sf"), res = $("#res");
   const run = async () => {
@@ -280,6 +341,13 @@ async function pageSearch(view, q = "") {
   };
   f.onsubmit = guard(async () => { history.replaceState(null, "", "#search/" + encodeURIComponent(f.q.value.trim())); await run(); });
   f.q.addEventListener("input", debounce(run, 350));
+  if ($("#sphoto")) $("#sphoto").onchange = guard(async (ev) => {
+    const file = ev.target.files[0]; ev.target.value = "";
+    if (!file) return;
+    const r = await readPhoto(file, $("#shot"));
+    const known = r.codes.filter((c) => c.case);
+    res.innerHTML = known.length ? known.map((c) => caseRow(c.case)).join("") : `<div class="empty"><b>ไม่พบเลข Surgical ในรูป</b>ถ่ายใหม่ให้ฉลากชัดขึ้น หรือสแกนทีละชิ้น</div>`;
+  });
   await run();
   f.q.focus();
 }
@@ -427,7 +495,9 @@ async function pageReturn(view) {
   view.innerHTML = `
   <div class="head"><div><h1>รับคืน</h1><p>สแกนหรือพิมพ์เลข Surgical ของที่ส่งคืน ระบบปิดรายการยืมและบอกกล่องที่ต้องใส่กลับ</p></div></div>
   <div class="split">
-    <div class="stack"><form class="card" id="rf"><label>เลข Surgical<input class="scan" name="c" placeholder="สแกนที่นี่" autocomplete="off" spellcheck="false"></label></form><div id="ans"></div></div>
+    <div class="stack"><form class="card" id="rf"><label>เลข Surgical<input class="scan" name="c" placeholder="สแกนที่นี่" autocomplete="off" spellcheck="false"></label></form>
+      <div class="card stack"><div class="row row--between"><div><h3>คืนหลายชิ้นจากรูปเดียว</h3><p class="small">วางสไลด์หรือบล็อก 1-10 ชิ้นให้เห็นฉลาก แล้วถ่ายรูป</p></div>${photoButton("rphoto", "ถ่ายรูป / เลือกรูป")}</div><div id="rshot"></div></div>
+      <div id="ans"></div></div>
     <div class="card card--flush"><div class="card__head"><h3>คืนในรอบนี้ (<span id="dn">${returnedNow.length}</span>)</h3></div><div id="done">${returnedNow.length ? returnedNow.map((c) => caseRow(c)).join("") : `<div class="empty">ยังไม่มี</div>`}</div></div>
   </div>`;
   const f = $("#rf");
@@ -442,6 +512,38 @@ async function pageReturn(view) {
       ${r.closed ? "" : `<p class="small">ตรวจว่าสแกนถูกเคสไหม หรือของชิ้นนี้อาจไม่ได้บันทึกยืมไว้</p>`}</div>`;
     if (r.closed) { returnedNow.unshift(r.case); $("#done").innerHTML = returnedNow.map((c) => caseRow(c)).join(""); $("#dn").textContent = returnedNow.length; }
     f.c.value = ""; f.c.focus();
+  });
+  $("#rphoto").onchange = guard(async (ev) => {
+    const file = ev.target.files[0]; ev.target.value = "";
+    if (!file) return;
+    const host = $("#rshot");
+    const r = await readPhoto(file, host);
+    const open = (c) => c.case && (c.case.state === "out" || c.case.state === "check");
+    const list = document.createElement("form");
+    list.className = "stack";
+    list.innerHTML = `${r.codes.map((c, i) => `<label class="pickrow"><input type="checkbox" name="pick" value="${esc(c.case_no || "")}" ${open(c) ? "checked" : ""} ${c.case_no ? "" : "disabled"}>
+        <span class="num">${i + 1}</span><span class="mono">${esc(c.case_no || c.text)}</span>${c.case ? pill(c.case.state) : `<span class="small">ไม่ใช่เลข Surgical</span>`}
+        ${c.case && !open(c) ? `<span class="small">ไม่มีรายการยืมค้าง</span>` : ""}</label>`).join("")}
+      ${r.unread.map((u) => `<label class="pickrow"><span class="num num--bad">?${u.n}</span><input class="scan grow" name="fix" placeholder="สแกนหรือพิมพ์เลขชิ้นที่ ?${u.n}" autocomplete="off" spellcheck="false"></label>`).join("")}
+      ${r.codes.length || r.unread.length ? `<button class="btn btn--primary btn--lg">คืนรายการที่เลือก</button>` : ""}`;
+    host.append(list);
+    list.onsubmit = guard(async () => {
+      const cases = [...$$("input[name=pick]:checked", list).map((x) => x.value), ...$$("input[name=fix]", list).map((x) => x.value.trim())].filter(Boolean);
+      if (!cases.length) throw new Error("ยังไม่ได้เลือกรายการ");
+      const done = [];
+      for (const c of cases) {
+        const res = await api("/return", { method: "POST", body: { case_no: c } });
+        if (res.closed) { done.push(res); returnedNow.unshift(res.case); }
+      }
+      // group by box so the walk back to the shelves is one pass
+      const byBox = {};
+      for (const d of done) for (const h of d.case.holdings.length ? d.case.holdings : [{ collection: "ไม่มีตำแหน่ง", box: "" }]) (byBox[`${h.collection}|${h.box}`] ||= { h, cases: [] }).cases.push(d.case.case_no + (d.late ? " (ช้า)" : ""));
+      $("#ans").innerHTML = `<div class="answer"><h2>คืนแล้ว ${done.length} จาก ${cases.length} รายการ</h2><div class="small">ใส่กลับตามกล่อง</div>
+        ${Object.values(byBox).map((g) => `<div class="row">${addr(g.h)}<span class="mono">${g.cases.map(esc).join(", ")}</span></div>`).join("")}
+        ${done.length < cases.length ? `<p class="small">รายการที่ไม่ได้ปิด: ไม่มีรายการยืมค้างในระบบ ตรวจว่าเลขถูกไหม</p>` : ""}</div>`;
+      $("#done").innerHTML = returnedNow.map((c) => caseRow(c)).join(""); $("#dn").textContent = returnedNow.length;
+      host.innerHTML = "";
+    });
   });
   f.c.focus();
 }

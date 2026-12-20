@@ -118,23 +118,38 @@ def ip_blocked(ip: str) -> bool:
     return blocked
 
 
+def _name_key(username: str, ip: str) -> tuple:
+    # the lock covers this name from this address only: a stranger guessing cannot lock the archivist out of her own desk
+    return (username.strip().lower(), ip)
+
+
+def name_locked(username: str, ip: str) -> bool:
+    key = _name_key(username, ip)
+    locked = _recent(_name_fails[key], LOCK_MIN * 60) >= LOCK_AFTER
+    if not _name_fails[key]:
+        del _name_fails[key]  # do not keep one entry per guessed name forever
+    return locked
+
+
+def note_fail(username: str, ip: str):
+    _name_fails[_name_key(username, ip)].append(time.monotonic())
+
+
 def login(conn, username: str, pw: str, ip: str):
     """Returns (user, error message)."""
     if ip_blocked(ip):
         return None, "ลองหลายครั้งเกินไป รอ 10 นาทีแล้วลองใหม่"
     _ip_tries[ip].append(time.monotonic())
     user = conn.execute("SELECT * FROM users WHERE username = ?", (username.strip(),)).fetchone()
-    # the lock covers this name from this address only: a stranger guessing cannot lock the archivist out of her own desk
-    key = (username.strip().lower(), ip)
-    if _recent(_name_fails[key], LOCK_MIN * 60) >= LOCK_AFTER:
+    if name_locked(username, ip):
         verify_pw(pw, None)
         return None, "ใส่รหัสผิดหลายครั้ง ลองใหม่ในอีก 15 นาที"
     ok = verify_pw(pw, user["pw_hash"] if user else None)
     if not ok or not user or not user["active"]:
-        _name_fails[key].append(time.monotonic())
+        note_fail(username, ip)
         return None, "ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง"
     conn.execute("UPDATE users SET last_login = ? WHERE id = ?", (_iso(_now()), user["id"]))
-    _name_fails.pop(key, None)
+    _name_fails.pop(_name_key(username, ip), None)
     _ip_tries.pop(ip, None)
     return user, None
 
@@ -157,6 +172,10 @@ def setup_link_user(conn, token: str):
            WHERE l.token_hash = ? AND l.expires_at > ? AND u.active = 1""",
         (token_hash(token), _iso(_now())),
     ).fetchone()
+
+
+def end_all_sessions(conn, user_id: int):
+    conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
 
 
 def set_password(conn, user_id: int, pw: str):

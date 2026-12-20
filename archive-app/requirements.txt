@@ -1,0 +1,10 @@
+# Website (required)
+fastapi>=0.115
+uvicorn>=0.30
+python-multipart>=0.0.9
+openpyxl>=3.1
+# Reading labels from photos (required)
+numpy>=1.26
+opencv-python-headless>=4.9
+zxing-cpp>=2.2
+# Corner model (optional, only when ARCHIVE_MODEL is set): pip install ultralytics

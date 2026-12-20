@@ -1,0 +1,11 @@
+# Copy to C:\Users\<you>\.cloudflared\config.yml (or C:\Windows\System32\config\systemprofile\.cloudflared\
+# when cloudflared runs as a Windows service) and fill in the two <...> values.
+# The tunnel ID and credentials file come from `cloudflared tunnel create slideqr-archive`.
+# Never commit the credentials .json file: it lets anyone run your tunnel.
+tunnel: <TUNNEL-ID>
+credentials-file: C:\Users\<you>\.cloudflared\<TUNNEL-ID>.json
+
+ingress:
+  - hostname: archive.<your-domain>
+    service: http://127.0.0.1:8000   # the app listens on this computer only (python -m app.manage serve)
+  - service: http_status:404         # anything else: nothing
