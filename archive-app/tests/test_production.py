@@ -99,13 +99,16 @@ def _label_photo(texts):
 
 def test_read_photo_finds_every_label(client):
     h = login(client, "staff")
-    photo = _label_photo(["S67-00003", "S67-00001", "not a case"])
+    # the hospital's label format: block letter, block number, case, code; two blocks of one case
+    photo = _label_photo(["A,01,S67-00003,XX0001", "A,02,S67-00003,XX0001", "B,01,S67-00001,YY0002", "not a case"])
     r = client.post("/api/read", headers=h, files={"file": ("tray.jpg", photo, "image/jpeg")})
     assert r.status_code == 200, r.text
     out = r.json()
-    assert [c["case_no"] for c in out["codes"]] == ["S67-00003", "S67-00001", None]  # left to right
+    assert [(c["case_no"], c["item"]) for c in out["codes"]] == [
+        ("S67-00003", "A1"), ("S67-00003", "A2"), ("S67-00001", "B1"), (None, None)]  # one entry per label, left to right
     assert out["codes"][0]["case"]["state"] == "in"
-    assert len(out["codes"][0]["quad"]) == 4
+    q = out["codes"][1]["quad"]
+    assert len(q) == 4 and 400 < q[0][0] < 700  # positions are in photo coordinates, also when read from a tile
 
 
 def test_read_photo_rejects_non_images_and_borrowers(client):

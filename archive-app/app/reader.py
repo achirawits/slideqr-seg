@@ -13,6 +13,7 @@ Photos are read in memory and never written to disk or the database.
 from __future__ import annotations
 
 import os
+import re
 import threading
 
 import cv2
@@ -89,40 +90,65 @@ def _model_quads(img) -> list[list[list[float]]]:
     return r.keypoints.data.cpu().numpy()[..., :2].tolist()
 
 
+# Passes over the photo, chosen on the archive's real photos (10 photos, Dec 2026): the whole photo
+# alone read 86 labels; adding enlarged tiles read 457. Small codes on a full box need the enlargement,
+# low-contrast pink/green cassettes need the contrast boost. About 5 s per 12 MP photo.
+PASSES = (  # (tile size, overlap, enlarge, boost contrast); tile None = whole photo
+    (None, 0, 1.0, False),
+    (900, 250, 2.0, True),
+    (600, 180, 3.0, False),
+)
+LABEL = re.compile(r"^([A-Z]),(\d{1,3}),")   # hospital label: "A,01,<case>,<code>" = block or slide A1 of <case>
+
+
+def _zxing_passes(gray) -> dict[str, list]:
+    """text -> quad in photo coordinates, over every pass. DataMatrix error correction makes a wrong read very unlikely."""
+    found: dict[str, list] = {}
+    boosted = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
+    h, w = gray.shape
+    for tile, overlap, scale, boost in PASSES:
+        src = boosted if boost else gray
+        spots = [(0, 0, w, h)] if tile is None else [
+            (x, y, min(tile, w - x), min(tile, h - y))
+            for y in range(0, max(h - overlap, 1), tile - overlap) for x in range(0, max(w - overlap, 1), tile - overlap)]
+        for x, y, tw, th in spots:
+            t = src[y:y + th, x:x + tw]
+            if scale != 1:
+                t = cv2.resize(t, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+            for r in zxingcpp.read_barcodes(t, formats=FORMATS):
+                if r.text and r.text not in found:
+                    found[r.text] = [[px / scale + x, py / scale + y] for px, py in _quad(r.position)]
+    return found
+
+
 def read(img) -> dict:
-    """All codes in the photo, left to right then top to bottom, plus the places that could not be read."""
+    """Every label in the photo (one entry per label, so 5 blocks of one case give 5 entries),
+    in reading order, plus the places the corner model saw a code that could not be read."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    found = []
-    for r in zxingcpp.read_barcodes(gray, formats=FORMATS):
-        if r.text:
-            found.append({"text": r.text, "quad": _quad(r.position), "via": "zxing"})
+    found = [{"text": t, "quad": q, "via": "zxing"} for t, q in _zxing_passes(gray).items()]
     unread = []
     for q in _model_quads(img):
         centre = np.mean(q, axis=0)
         if any(_inside(centre, f["quad"]) for f in found):
             continue  # zxing already read this one
         res = zxingcpp.read_barcodes(_straighten(gray, q), formats=FORMATS)
-        if res and res[0].text:
+        if res and res[0].text and all(res[0].text != f["text"] for f in found):
             found.append({"text": res[0].text, "quad": q, "via": "model"})
-        else:
+        elif not (res and res[0].text):
             unread.append({"quad": q})
 
-    def order(item):  # rows of slides: sort by row band first, then left to right
+    def order(item):  # rows first, then left to right
         c = np.mean(item["quad"], axis=0)
-        return (round(c[1] / (img.shape[0] / 6)), c[0])
+        return (round(c[1] / (img.shape[0] / 12)), c[0])
 
     found.sort(key=order)
     unread.sort(key=order)
-    seen, codes = set(), []
     for f in found:
         cases = parse_cases(f["text"], default_prefix="S")
         f["case_no"] = cases[0] if cases else None
-        key = f["case_no"] or f["text"]
-        if key in seen:
-            continue  # the same label read twice
-        seen.add(key)
-        codes.append(f)
+        m = LABEL.match(f["text"])
+        f["item"] = f"{m[1]}{int(m[2])}" if m else None
     for i, u in enumerate(unread, 1):
         u["n"] = i
     h, w = img.shape[:2]
-    return {"width": w, "height": h, "codes": codes, "unread": unread, "engine": status()}
+    return {"width": w, "height": h, "codes": found, "unread": unread, "engine": status()}

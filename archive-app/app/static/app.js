@@ -227,11 +227,23 @@ async function readPhoto(file, host) {
     return `<polygon class="${cls}" points="${pts}"></polygon><text class="${cls}" x="${x}" y="${y - fs * 0.3}" font-size="${fs}">${esc(label)}</text>`;
   };
   host.innerHTML = `<div class="shot"><img alt="รูปที่ถ่าย" src="${shotUrl}"><svg viewBox="0 0 ${r.width} ${r.height}" preserveAspectRatio="none" aria-hidden="true">
-    ${r.codes.map((c, i) => poly(c.quad, c.case_no ? "ok" : "warn", String(i + 1))).join("")}${r.unread.map((u) => poly(u.quad, "bad", "?" + u.n)).join("")}</svg></div>
-    <p class="small">${r.codes.length ? `อ่านได้ ${r.codes.length} ชิ้น` : "อ่านรหัสไม่ได้เลย"}${r.unread.length ? ` · อ่านไม่ออก ${r.unread.length} ชิ้น (กรอบแดง) สแกนหรือพิมพ์เลขให้ด้านล่าง` : ""}
+    ${r.codes.map((c) => poly(c.quad, c.case_no ? "ok" : "warn", r.codes.length <= 20 ? (c.item || "") : "")).join("")}${r.unread.map((u) => poly(u.quad, "bad", "?" + u.n)).join("")}</svg></div>
+    <p class="small">${r.codes.length ? `อ่านได้ ${r.codes.length} ชิ้น จาก ${groupCases(r.codes).length} เคส` : "อ่านรหัสไม่ได้เลย"}${r.unread.length ? ` · อ่านไม่ออก ${r.unread.length} ชิ้น (กรอบแดง) สแกนหรือพิมพ์เลขให้ด้านล่าง` : ""}
     ${r.engine.model ? "" : " · ถ้าในรูปมีมากกว่านี้ ให้สแกนชิ้นที่เหลือทีละชิ้น"}</p>`;
   return r;
 }
+
+// one entry per case: 5 blocks of one case read from one photo are one return / one search result
+function groupCases(codes) {
+  const by = new Map();
+  for (const c of codes) {
+    const key = c.case_no || c.text;
+    if (!by.has(key)) by.set(key, { case_no: c.case_no, text: c.text, case: c.case, items: [] });
+    if (c.item) by.get(key).items.push(c.item);
+  }
+  return [...by.values()];
+}
+const itemList = (items) => items.length ? `<span class="blocks">${items.map((b) => `<span class="blk">${esc(b)}</span>`).join("")}</span>` : "";
 
 // ------------------------------------------------------------------ borrower: request
 // choices are the answers doctors actually gave most often in the old Google Form
@@ -345,7 +357,7 @@ async function pageSearch(view, q = "") {
     const file = ev.target.files[0]; ev.target.value = "";
     if (!file) return;
     const r = await readPhoto(file, $("#shot"));
-    const known = r.codes.filter((c) => c.case);
+    const known = groupCases(r.codes).filter((c) => c.case);
     res.innerHTML = known.length ? known.map((c) => caseRow(c.case)).join("") : `<div class="empty"><b>ไม่พบเลข Surgical ในรูป</b>ถ่ายใหม่ให้ฉลากชัดขึ้น หรือสแกนทีละชิ้น</div>`;
   });
   await run();
@@ -521,11 +533,12 @@ async function pageReturn(view) {
     const open = (c) => c.case && (c.case.state === "out" || c.case.state === "check");
     const list = document.createElement("form");
     list.className = "stack";
-    list.innerHTML = `${r.codes.map((c, i) => `<label class="pickrow"><input type="checkbox" name="pick" value="${esc(c.case_no || "")}" ${open(c) ? "checked" : ""} ${c.case_no ? "" : "disabled"}>
-        <span class="num">${i + 1}</span><span class="mono">${esc(c.case_no || c.text)}</span>${c.case ? pill(c.case.state) : `<span class="small">ไม่ใช่เลข Surgical</span>`}
+    const groups = groupCases(r.codes);
+    list.innerHTML = `${groups.map((c) => `<label class="pickrow"><input type="checkbox" name="pick" value="${esc(c.case_no || "")}" ${open(c) ? "checked" : ""} ${c.case_no ? "" : "disabled"}>
+        <span class="mono">${esc(c.case_no || c.text)}</span>${c.case ? pill(c.case.state) : `<span class="small">ไม่ใช่เลข Surgical</span>`}${itemList(c.items)}
         ${c.case && !open(c) ? `<span class="small">ไม่มีรายการยืมค้าง</span>` : ""}</label>`).join("")}
       ${r.unread.map((u) => `<label class="pickrow"><span class="num num--bad">?${u.n}</span><input class="scan grow" name="fix" placeholder="สแกนหรือพิมพ์เลขชิ้นที่ ?${u.n}" autocomplete="off" spellcheck="false"></label>`).join("")}
-      ${r.codes.length || r.unread.length ? `<button class="btn btn--primary btn--lg">คืนรายการที่เลือก</button>` : ""}`;
+      ${groups.length || r.unread.length ? `<button class="btn btn--primary btn--lg">คืนเคสที่เลือก</button>` : ""}`;
     host.append(list);
     list.onsubmit = guard(async () => {
       const cases = [...$$("input[name=pick]:checked", list).map((x) => x.value), ...$$("input[name=fix]", list).map((x) => x.value.trim())].filter(Boolean);
@@ -538,7 +551,7 @@ async function pageReturn(view) {
       // group by box so the walk back to the shelves is one pass
       const byBox = {};
       for (const d of done) for (const h of d.case.holdings.length ? d.case.holdings : [{ collection: "ไม่มีตำแหน่ง", box: "" }]) (byBox[`${h.collection}|${h.box}`] ||= { h, cases: [] }).cases.push(d.case.case_no + (d.late ? " (ช้า)" : ""));
-      $("#ans").innerHTML = `<div class="answer"><h2>คืนแล้ว ${done.length} จาก ${cases.length} รายการ</h2><div class="small">ใส่กลับตามกล่อง</div>
+      $("#ans").innerHTML = `<div class="answer"><h2>คืนแล้ว ${done.length} จาก ${cases.length} เคส</h2><div class="small">ใส่กลับตามกล่อง</div>
         ${Object.values(byBox).map((g) => `<div class="row">${addr(g.h)}<span class="mono">${g.cases.map(esc).join(", ")}</span></div>`).join("")}
         ${done.length < cases.length ? `<p class="small">รายการที่ไม่ได้ปิด: ไม่มีรายการยืมค้างในระบบ ตรวจว่าเลขถูกไหม</p>` : ""}</div>`;
       $("#done").innerHTML = returnedNow.map((c) => caseRow(c)).join(""); $("#dn").textContent = returnedNow.length;
